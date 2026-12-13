@@ -13,11 +13,19 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
     "@fontsource/courier-prime": "^5.3.1",
     "@fontsource/manrope": "^5.3.2",
     "@fontsource/syne": "^5.3.1",
+    "@lezer/highlight": "^1.2.5",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-opener": "^2",
+    "@uiw/react-codemirror": "^4.25.14",
     "fountain-js": "^1.2.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
