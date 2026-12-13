@@ -1,0 +1,207 @@
+/*
+  Slate screenplay preview / print stylesheet
+  US Letter, margins 1.5" / 1" / 1" / 1", Courier Prime 12pt
+*/
+
+.slate-preview-root {
+  --slate-page-width: 8.5in;
+  --slate-page-height: 11in;
+  --slate-margin-left: 1.5in;
+  --slate-margin-right: 1in;
+  --slate-margin-top: 1in;
+  --slate-margin-bottom: 1in;
+  --slate-script-font: "Courier Prime", "Courier New", Courier, monospace;
+  --slate-script-size: 12pt;
+  --slate-line-height: 1;
+  color: #111;
+}
+
+.slate-page {
+  width: var(--slate-page-width);
+  min-height: var(--slate-page-height);
+  margin: 0 auto 1.5rem;
+  padding: var(--slate-margin-top) var(--slate-margin-right)
+    var(--slate-margin-bottom) var(--slate-margin-left);
+  background: #fffef9;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  position: relative;
+  font-family: var(--slate-script-font);
+  font-size: var(--slate-script-size);
+  line-height: var(--slate-line-height);
+  color: #111;
+  orphans: 3;
+  widows: 3;
+}
+
+.slate-page--title {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
+.slate-page-number {
+  position: absolute;
+  top: 0.5in;
+  right: 0.75in;
+  font-family: var(--slate-script-font);
+  font-size: 12pt;
+}
+
+.slate-page-number::after {
+  content: ".";
+}
+
+.slate-title-page .title {
+  margin: 0 0 1.5em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.slate-title-page .credit,
+.slate-title-page .author,
+.slate-title-page .source,
+.slate-title-page .draft-date,
+.slate-title-page .contact,
+.slate-title-page .notes,
+.slate-title-page .copyright {
+  margin: 0.25em 0;
+}
+
+.slate-title-page .contact {
+  position: absolute;
+  left: var(--slate-margin-left);
+  bottom: var(--slate-margin-bottom);
+  text-align: left;
+  white-space: pre-line;
+}
+
+.slate-script h1,
+.slate-script h2,
+.slate-script h3,
+.slate-script p {
+  margin: 0 0 1em;
+  font-weight: 400;
+  font-size: 12pt;
+}
+
+/* Scene headings */
+.slate-script h3,
+.slate-script .scene-heading {
+  text-transform: uppercase;
+  font-weight: 700;
+  margin-top: 2em;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+
+/* Transitions — right aligned */
+.slate-script h2,
+.slate-script .transition {
+  text-align: right;
+  text-transform: uppercase;
+  margin-left: 4in;
+}
+
+.slate-script .action {
+  text-align: left;
+  width: 6in;
+}
+
+.slate-script .character {
+  margin-left: 2.2in;
+  width: 4in;
+  text-transform: uppercase;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+
+.slate-script .dialogue {
+  margin-left: 1in;
+  width: 3.5in;
+}
+
+.slate-script .parenthetical {
+  margin-left: 1.6in;
+  width: 2in;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+
+.slate-script .centered {
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.slate-script .note {
+  color: #6b5e4a;
+  font-style: italic;
+}
+
+.slate-script .note[data-pdf-omit="true"] {
+  /* Notes stay visible in preview; PDF export will strip these */
+}
+
+.slate-script .page-break {
+  break-before: page;
+  page-break-before: always;
+  height: 0;
+  margin: 0;
+  border: 0;
+}
+
+.slate-script .dual-dialogue {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 0.35in;
+  width: 6in;
+  margin: 0 0 1em;
+  clear: both;
+}
+
+.slate-script .dual-dialogue .dual-left,
+.slate-script .dual-dialogue .dual-right {
+  min-width: 0;
+}
+
+.slate-script .dual-dialogue .character {
+  margin-left: 0.6in;
+  width: auto;
+}
+
+.slate-script .dual-dialogue .dialogue {
+  margin-left: 0;
+  width: auto;
+}
+
+.slate-script .dual-dialogue .parenthetical {
+  margin-left: 0.25in;
+  width: auto;
+}
+
+.slate-script .dual-dialogue + .transition,
+.slate-script .dual-dialogue + .action,
+.slate-script .dual-dialogue + .scene-heading {
+  clear: both;
+}
+
+@media print {
+  body {
+    background: white !important;
+  }
+
+  .slate-chrome {
+    display: none !important;
+  }
+
+  .slate-page {
+    box-shadow: none;
+    margin: 0;
+    page-break-after: always;
+  }
+}
+
+@page {
+  size: Letter;
+  margin: 0;
+}
