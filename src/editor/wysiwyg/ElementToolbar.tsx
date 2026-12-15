@@ -39,6 +39,8 @@ interface ElementToolbarProps {
   showTuner?: boolean;
   onToggleTuner?: () => void;
   onOpenRename?: () => void;
+  showShelf?: boolean;
+  onToggleShelf?: () => void;
   showRaw: boolean;
   onToggleRaw: () => void;
   moreOpen: boolean;
@@ -68,6 +70,8 @@ export function ElementToolbar({
   showTuner,
   onToggleTuner,
   onOpenRename,
+  showShelf,
+  onToggleShelf,
   showRaw,
   onToggleRaw,
   moreOpen,
@@ -220,6 +224,20 @@ export function ElementToolbar({
           className="rounded-md px-2.5 py-1 text-xs text-ink-muted transition hover:bg-charcoal-700 hover:text-paper-50"
         >
           Rename
+        </button>
+      ) : null}
+      {onToggleShelf ? (
+        <button
+          type="button"
+          onClick={onToggleShelf}
+          title="Cut shelf — park snippets locally"
+          className={
+            showShelf
+              ? "rounded-md bg-tungsten-500/20 px-2.5 py-1 text-xs font-medium text-tungsten-400"
+              : "rounded-md px-2.5 py-1 text-xs text-ink-muted transition hover:bg-charcoal-700 hover:text-paper-50"
+          }
+        >
+          Shelf
         </button>
       ) : null}
       <button
