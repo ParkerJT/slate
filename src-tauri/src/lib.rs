@@ -25,6 +25,12 @@ pub fn run() {
             let save_as_item = MenuItemBuilder::with_id("file_save_as", "Save As…")
                 .accelerator("CmdOrCtrl+Shift+S")
                 .build(handle)?;
+            let pdf_item = MenuItemBuilder::with_id("file_save_pdf", "Save PDF As…")
+                .accelerator("CmdOrCtrl+P")
+                .build(handle)?;
+            let print_item = MenuItemBuilder::with_id("file_print", "Print…").build(handle)?;
+            let title_item =
+                MenuItemBuilder::with_id("file_title_page", "Title Page…").build(handle)?;
             let close_item = MenuItemBuilder::with_id("file_close", "Close Tab")
                 .accelerator("CmdOrCtrl+W")
                 .build(handle)?;
@@ -35,6 +41,10 @@ pub fn run() {
                 .separator()
                 .item(&save_item)
                 .item(&save_as_item)
+                .separator()
+                .item(&pdf_item)
+                .item(&print_item)
+                .item(&title_item)
                 .separator()
                 .item(&close_item)
                 .build()?;
