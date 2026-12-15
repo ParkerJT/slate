@@ -31,6 +31,27 @@ describe("fountainLine", () => {
     expect(lineKindAt(lines, 1)).toBe("character");
     expect(lineKindAt(lines, 2)).toBe("dialogue");
   });
+
+  it("does not treat ellipsis lines as forced scene headings", () => {
+    const lines = [
+      "INT. ROOM - DAY",
+      "",
+      "... AND HE'S HALF WAY DOWN THE BLOCK…",
+      "",
+      ".FORCED SCENE",
+    ];
+    const kinds = analyzeLines(lines).map((l) => l.kind);
+    expect(kinds[0]).toBe("scene_heading");
+    expect(kinds[2]).toBe("action");
+    expect(kinds[4]).toBe("scene_heading");
+  });
+
+  it("recognizes INT./EXT. scene headings", () => {
+    const kinds = analyzeLines(["INT./EXT. PARKED CAR - NIGHT"]).map(
+      (l) => l.kind,
+    );
+    expect(kinds[0]).toBe("scene_heading");
+  });
 });
 
 describe("fountainCycle", () => {

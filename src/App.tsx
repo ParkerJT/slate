@@ -10,11 +10,18 @@ import { TabBar } from "./shell/TabBar";
 import { useTheme } from "./shell/ThemeProvider";
 import {
   openFountainFile,
+  openFountainPath,
   saveFountainAs,
   saveFountainFile,
   isTauri,
 } from "./shell/fileIo";
-import { loadRecents, pushRecent, type RecentFile } from "./shell/prefs";
+import {
+  cacheRecentContent,
+  loadRecentContent,
+  loadRecents,
+  pushRecent,
+  type RecentFile,
+} from "./shell/prefs";
 import {
   createTab,
   markDirty,
@@ -34,6 +41,10 @@ import {
   type WritingStatsState,
 } from "./stats/writingStats";
 
+function isAutosavePath(path: string | null | undefined): boolean {
+  return Boolean(path && !path.startsWith("browser:"));
+}
+
 export default function App() {
   const { setMode } = useTheme();
   const [tabs, setTabs] = useState<DocTab[]>([]);
@@ -47,6 +58,7 @@ export default function App() {
   const [statsVersion, setStatsVersion] = useState(0);
   const autosaveTimer = useRef<number | null>(null);
   const activeRef = useRef<DocTab | null>(null);
+  const activeIdRef = useRef<string | null>(null);
   const statsRef = useRef<WritingStatsState>(loadWritingStats());
 
   const active = useMemo(
@@ -54,6 +66,7 @@ export default function App() {
     [tabs, activeId],
   );
   activeRef.current = active;
+  activeIdRef.current = activeId;
 
   const updateActive = useCallback(
     (updater: (tab: DocTab) => DocTab) => {
@@ -63,6 +76,11 @@ export default function App() {
     },
     [activeId],
   );
+
+  const rememberRecent = useCallback((path: string, name: string, content: string) => {
+    setRecents(pushRecent(path, name));
+    cacheRecentContent(path, content);
+  }, []);
 
   const newDoc = useCallback(() => {
     const tab = createTab({ title: "Untitled.fountain", content: "" });
@@ -93,70 +111,115 @@ export default function App() {
       });
       setTabs((prev) => [...prev, tab]);
       setActiveId(tab.id);
-      if (file.path) setRecents(pushRecent(file.path, file.name));
+      if (file.path) {
+        rememberRecent(file.path, file.name, file.content);
+      } else {
+        const key = `browser:${file.name}`;
+        rememberRecent(key, file.name, file.content);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Open failed");
     }
-  }, []);
+  }, [rememberRecent]);
+
+  const openRecent = useCallback(
+    async (recent: RecentFile) => {
+      try {
+        const cached = loadRecentContent(recent.path);
+        const file = await openFountainPath(recent.path, cached);
+        if (!file) return;
+        const existing = tabs.find(
+          (t) => t.path === file.path || t.title === file.name,
+        );
+        if (existing) {
+          setActiveId(existing.id);
+          return;
+        }
+        const tab = createTab({
+          title: file.name,
+          path: file.path ?? recent.path,
+          content: file.content,
+        });
+        setTabs((prev) => [...prev, tab]);
+        setActiveId(tab.id);
+        rememberRecent(recent.path, file.name, file.content);
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not open recent");
+      }
+    },
+    [tabs, rememberRecent],
+  );
 
   const saveActive = useCallback(async () => {
-    if (!active) return;
+    const tab = activeRef.current;
+    if (!tab) return;
     try {
       const path = await saveFountainFile(
-        active.content,
-        active.path,
-        active.title.endsWith(".fountain")
-          ? active.title
-          : `${active.title}.fountain`,
+        tab.content,
+        isAutosavePath(tab.path) ? tab.path : null,
+        tab.title.endsWith(".fountain") ? tab.title : `${tab.title}.fountain`,
       );
       if (!path) return;
-      updateActive((t) => markSaved(t, path, t.content));
-      setRecents(pushRecent(path, path.split(/[/\\]/).pop() ?? "script.fountain"));
+      setTabs((prev) =>
+        prev.map((t) => (t.id === tab.id ? markSaved(t, path, t.content) : t)),
+      );
+      if (isAutosavePath(path)) {
+        rememberRecent(
+          path,
+          path.split(/[/\\]/).pop() ?? "script.fountain",
+          tab.content,
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     }
-  }, [active, updateActive]);
+  }, [rememberRecent]);
 
   const saveActiveAs = useCallback(async () => {
-    if (!active) return;
+    const tab = activeRef.current;
+    if (!tab) return;
     try {
       const path = await saveFountainAs(
-        active.content,
-        active.title.endsWith(".fountain")
-          ? active.title
-          : `${active.title}.fountain`,
+        tab.content,
+        tab.title.endsWith(".fountain") ? tab.title : `${tab.title}.fountain`,
       );
       if (!path) return;
-      updateActive((t) => markSaved(t, path, t.content));
-      setRecents(pushRecent(path, path.split(/[/\\]/).pop() ?? "script.fountain"));
+      setTabs((prev) =>
+        prev.map((t) => (t.id === tab.id ? markSaved(t, path, t.content) : t)),
+      );
+      if (isAutosavePath(path)) {
+        rememberRecent(
+          path,
+          path.split(/[/\\]/).pop() ?? "script.fountain",
+          tab.content,
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save As failed");
     }
-  }, [active, updateActive]);
+  }, [rememberRecent]);
 
-  const closeTab = useCallback(
-    (id: string) => {
-      const tab = tabs.find((t) => t.id === id);
+  const closeTab = useCallback((id: string) => {
+    setTabs((prev) => {
+      const tab = prev.find((t) => t.id === id);
       if (tab?.dirty) {
         const ok = window.confirm(
           `"${tab.title}" has unsaved changes. Close anyway?`,
         );
-        if (!ok) return;
+        if (!ok) return prev;
       }
-      setTabs((prev) => {
-        const next = prev.filter((t) => t.id !== id);
-        if (activeId === id) {
-          setActiveId(next[next.length - 1]?.id ?? null);
-        }
-        return next;
-      });
-    },
-    [tabs, activeId],
-  );
+      const next = prev.filter((t) => t.id !== id);
+      if (activeIdRef.current === id) {
+        setActiveId(next[next.length - 1]?.id ?? null);
+      }
+      return next;
+    });
+  }, []);
 
-  // Debounced autosave when path known
+  // Debounced autosave when a real filesystem path is known
   useEffect(() => {
-    if (!active?.path || !active.dirty) return;
+    if (!isAutosavePath(active?.path) || !active?.dirty) return;
     if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current);
     autosaveTimer.current = window.setTimeout(() => {
       void saveFountainFile(active.content, active.path, active.title).then(
@@ -175,10 +238,11 @@ export default function App() {
     };
   }, [active?.content, active?.path, active?.dirty, active?.id, active?.title]);
 
-  // Native menu events
+  // Native menu events — stable listener (refs) so we never stack handlers
   useEffect(() => {
     if (!isTauri()) return;
     let unlisten: (() => void) | undefined;
+    let cancelled = false;
     void listen<string>("slate://menu", (event) => {
       const id = event.payload;
       switch (id) {
@@ -195,7 +259,7 @@ export default function App() {
           void saveActiveAs();
           break;
         case "file_close":
-          if (activeId) closeTab(activeId);
+          if (activeIdRef.current) closeTab(activeIdRef.current);
           break;
         case "edit_find":
           setFindOpen(true);
@@ -231,21 +295,21 @@ export default function App() {
           );
       }
     }).then((fn) => {
+      if (cancelled) {
+        fn();
+        return;
+      }
       unlisten = fn;
     });
-    return () => unlisten?.();
-  }, [
-    newDoc,
-    openFile,
-    saveActive,
-    saveActiveAs,
-    closeTab,
-    activeId,
-    setMode,
-  ]);
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [newDoc, openFile, saveActive, saveActiveAs, closeTab, setMode]);
 
-  // Browser keyboard shortcuts
+  // Browser keyboard shortcuts only — Tauri menus already own accelerators
   useEffect(() => {
+    if (isTauri()) return;
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
@@ -262,26 +326,38 @@ export default function App() {
       } else if (key === "s") {
         e.preventDefault();
         void saveActive();
-      } else if (key === "w" && activeId) {
+      } else if (key === "w" && activeIdRef.current) {
         e.preventDefault();
-        closeTab(activeId);
+        closeTab(activeIdRef.current);
       } else if (key === "f" && !e.shiftKey) {
         e.preventDefault();
         setFindOpen(true);
       } else if (key === "g" && e.shiftKey) {
         e.preventDefault();
         setGoToOpen(true);
+      } else if (key === "p") {
+        e.preventDefault();
+        if (activeRef.current) printScreenplay(activeRef.current.content);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [newDoc, openFile, saveActive, saveActiveAs, closeTab, activeId]);
+  }, [newDoc, openFile, saveActive, saveActiveAs, closeTab]);
 
   useEffect(() => {
     document.title = active
       ? `Slate — ${active.dirty ? "• " : ""}${active.title}`
       : "Slate";
   }, [active]);
+
+  useEffect(() => {
+    if (!titleOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setTitleOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [titleOpen]);
 
   const doc = active ? fountainToDocument(active.content) : null;
   const words = doc ? wordCount(doc.blocks) : 0;
@@ -296,7 +372,7 @@ export default function App() {
   }, [active, words, pages]);
 
   const toolbar = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {!isTauri() ? (
         <>
           <button
@@ -383,39 +459,50 @@ export default function App() {
           </button>
         </div>
       ) : null}
-      {!active ? (
-        <EmptyState
-          onOpenSample={openSample}
-          onOpenFile={() => void openFile()}
-          onNew={newDoc}
-          recents={recents}
-        />
-      ) : (
-        <WysiwygEditor
-          key={active.id}
-          source={active.content}
-          onChange={(content) => updateActive((t) => markDirty(t, content))}
-          onRequestGoToScene={() => setGoToOpen(true)}
-          findOpen={findOpen}
-          onFindOpenChange={setFindOpen}
-          activeBlockId={activeBlockId}
-          onActiveBlockIdChange={setActiveBlockId}
-          documentTitle={active.title}
-        />
-      )}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {!active ? (
+          <EmptyState
+            onOpenSample={openSample}
+            onOpenFile={() => void openFile()}
+            onNew={newDoc}
+            recents={recents}
+            onOpenRecent={(r) => void openRecent(r)}
+          />
+        ) : (
+          <WysiwygEditor
+            key={active.id}
+            source={active.content}
+            onChange={(content) => updateActive((t) => markDirty(t, content))}
+            onRequestGoToScene={() => setGoToOpen(true)}
+            findOpen={findOpen}
+            onFindOpenChange={setFindOpen}
+            activeBlockId={activeBlockId}
+            onActiveBlockIdChange={setActiveBlockId}
+            documentTitle={active.title}
+          />
+        )}
+      </div>
       <GoToSceneDialog
         open={goToOpen}
         source={active?.content ?? ""}
         onClose={() => setGoToOpen(false)}
         onGoToScene={(scene) => {
-          setActiveBlockId(scene.id);
-          queueMicrotask(() => {
-            const el = document.querySelector(
-              `[data-block-id="${scene.id}"]`,
-            ) as HTMLElement | null;
-            el?.scrollIntoView({ behavior: "smooth", block: "center" });
-            el?.focus();
-          });
+          // Match live editor blocks by label — dialog ids are re-parsed & unstable
+          const nodes = Array.from(
+            document.querySelectorAll<HTMLElement>(
+              '[data-block-type="scene_heading"]',
+            ),
+          );
+          const needle = scene.label.trim().toUpperCase();
+          const el =
+            nodes.find(
+              (n) => n.innerText.trim().toUpperCase() === needle,
+            ) ?? nodes[scene.ordinal];
+          if (!el) return;
+          const id = el.getAttribute("data-block-id");
+          if (id) setActiveBlockId(id);
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.focus();
         }}
       />
       {titleOpen && active ? (

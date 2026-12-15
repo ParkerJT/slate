@@ -5,6 +5,7 @@ interface EmptyStateProps {
   onOpenFile?: () => void;
   onNew?: () => void;
   recents?: RecentFile[];
+  onOpenRecent?: (recent: RecentFile) => void;
 }
 
 export function EmptyState({
@@ -12,6 +13,7 @@ export function EmptyState({
   onOpenFile,
   onNew,
   recents = [],
+  onOpenRecent,
 }: EmptyStateProps) {
   return (
     <div className="flex h-full items-center justify-center px-8">
@@ -60,15 +62,32 @@ export function EmptyState({
           ) : null}
         </div>
         {recents.length > 0 ? (
-          <div className="mx-auto mt-10 max-w-sm text-left">
+          <div className="mx-auto mt-10 w-full max-w-md text-left">
             <p className="mb-2 text-xs tracking-[0.2em] text-ink-muted uppercase">
               Recent
             </p>
             <ul className="space-y-1">
               {recents.slice(0, 5).map((r) => (
-                <li key={r.path} className="truncate text-sm text-ink-soft">
-                  {r.name}
-                  <span className="ml-2 text-xs text-ink-muted">{r.path}</span>
+                <li key={r.path}>
+                  {onOpenRecent ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenRecent(r)}
+                      title={r.path}
+                      className="group flex w-full items-baseline gap-2 truncate rounded-md px-2 py-1.5 text-left text-sm text-ink-soft transition hover:bg-charcoal-700/70 hover:text-paper-50"
+                    >
+                      <span className="truncate font-medium group-hover:text-tungsten-400">
+                        {r.name}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
+                        {r.path.startsWith("browser:") ? "Downloaded" : r.path}
+                      </span>
+                    </button>
+                  ) : (
+                    <span className="truncate text-sm text-ink-soft">
+                      {r.name}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

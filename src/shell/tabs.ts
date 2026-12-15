@@ -33,11 +33,12 @@ export function markDirty(tab: DocTab, content: string): DocTab {
 }
 
 export function markSaved(tab: DocTab, path: string, content: string): DocTab {
-  const name = path.split(/[/\\]/).pop() ?? tab.title;
+  let name = path.split(/[/\\]/).pop() ?? tab.title;
+  if (name.startsWith("browser:")) name = name.slice("browser:".length);
   return {
     ...tab,
     path,
-    title: name,
+    title: name || tab.title,
     content,
     savedContent: content,
     dirty: false,
