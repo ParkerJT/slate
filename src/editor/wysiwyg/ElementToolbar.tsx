@@ -36,6 +36,8 @@ interface ElementToolbarProps {
   onOpenHelp: () => void;
   showOutline?: boolean;
   onToggleOutline?: () => void;
+  showTuner?: boolean;
+  onToggleTuner?: () => void;
   showRaw: boolean;
   onToggleRaw: () => void;
   moreOpen: boolean;
@@ -62,6 +64,8 @@ export function ElementToolbar({
   onOpenHelp,
   showOutline,
   onToggleOutline,
+  showTuner,
+  onToggleTuner,
   showRaw,
   onToggleRaw,
   moreOpen,
@@ -190,6 +194,20 @@ export function ElementToolbar({
           }
         >
           Outline
+        </button>
+      ) : null}
+      {onToggleTuner ? (
+        <button
+          type="button"
+          onClick={onToggleTuner}
+          title="Dialogue tuner — one character’s lines"
+          className={
+            showTuner
+              ? "rounded-md bg-tungsten-500/20 px-2.5 py-1 text-xs font-medium text-tungsten-400"
+              : "rounded-md px-2.5 py-1 text-xs text-ink-muted transition hover:bg-charcoal-700 hover:text-paper-50"
+          }
+        >
+          Tuner
         </button>
       ) : null}
       <button

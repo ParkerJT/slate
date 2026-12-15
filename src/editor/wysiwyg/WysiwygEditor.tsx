@@ -23,6 +23,7 @@ import {
 import { ElementToolbar } from "./ElementToolbar";
 import { ElementsHelpPanel } from "./ElementsHelpPanel";
 import { SceneNavigator } from "./SceneNavigator";
+import { DialogueTuner } from "./DialogueTuner";
 import { FountainEditor, openFindPanel } from "../FountainEditor";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 
@@ -51,6 +52,7 @@ export function WysiwygEditor({
   const [helpOpen, setHelpOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(true);
+  const [tunerOpen, setTunerOpen] = useState(false);
   const initial = useMemo(() => fountainToDocument(source), []);
   const [titlePage, setTitlePage] = useState<TitlePageMeta>(initial.titlePage);
   const [blocks, setBlocks] = useState<Block[]>(initial.blocks);
@@ -283,6 +285,8 @@ export function WysiwygEditor({
       onOpenHelp={() => setHelpOpen(true)}
       showOutline={outlineOpen}
       onToggleOutline={() => setOutlineOpen((v) => !v)}
+      showTuner={tunerOpen}
+      onToggleTuner={() => setTunerOpen((v) => !v)}
       showRaw={showRaw}
       onToggleRaw={() => setShowRaw((v) => !v)}
       moreOpen={moreOpen}
@@ -314,6 +318,13 @@ export function WysiwygEditor({
               editorRef={rawRef}
             />
           </div>
+          <DialogueTuner
+            blocks={blocks}
+            open={tunerOpen}
+            onClose={() => setTunerOpen(false)}
+            onChangeBlocks={(next, focusId) => commit(next, focusId)}
+            onJump={jumpToBlock}
+          />
         </div>
         <ElementsHelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
       </div>
@@ -420,6 +431,13 @@ export function WysiwygEditor({
             ))}
           </div>
         </div>
+        <DialogueTuner
+          blocks={blocks}
+          open={tunerOpen}
+          onClose={() => setTunerOpen(false)}
+          onChangeBlocks={(next, focusId) => commit(next, focusId)}
+          onJump={jumpToBlock}
+        />
       </div>
       <ElementsHelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
