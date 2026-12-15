@@ -79,12 +79,38 @@ examples/      Golden Fountain samples
 
 The `.fountain` file on disk is the source of truth. App prefs (theme, recents, timer) stay in local config only.
 
+## Releases
+
+Push a version tag to build unsigned installers (draft GitHub Release):
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Workflow: [`.github/workflows/release.yml`](.github/workflows/release.yml) via `tauri-apps/tauri-action` — macOS `.dmg`, Windows `.msi`/`.exe`, Linux `.AppImage`.
+
 ## Code signing
 
-CI release artifacts are **unsigned** for now. Later:
+CI release artifacts are **unsigned** for now. To add signing later:
 
-- **macOS:** Apple Developer ID + notarization secrets for `tauri-action`
-- **Windows:** Authenticode certificate for MSI/EXE signing
+### macOS (Apple notarization)
+
+1. Enroll in the Apple Developer Program; create a Developer ID Application certificate.
+2. Store as GitHub Actions secrets (names used by Tauri docs):
+   - `APPLE_CERTIFICATE` — base64 `.p12`
+   - `APPLE_CERTIFICATE_PASSWORD`
+   - `APPLE_SIGNING_IDENTITY`
+   - `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID`
+3. Enable signing in the release workflow / `tauri.conf.json` per [Tauri macOS signing](https://v2.tauri.app/distribute/sign/macos/).
+
+### Windows (Authenticode)
+
+1. Obtain a code-signing certificate (`.pfx`).
+2. Add secrets such as `WINDOWS_CERTIFICATE` / `WINDOWS_CERTIFICATE_PASSWORD`.
+3. Configure the release job for `tauri-action` Windows signing per [Tauri Windows signing](https://v2.tauri.app/distribute/sign/windows/).
+
+Linux AppImages typically remain unsigned or use a separate GPG detach-sign step if desired.
 
 ## License
 
