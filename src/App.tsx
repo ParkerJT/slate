@@ -374,6 +374,7 @@ export default function App() {
           onFindOpenChange={setFindOpen}
           activeBlockId={activeBlockId}
           onActiveBlockIdChange={setActiveBlockId}
+          documentTitle={active.title}
         />
       )}
       <GoToSceneDialog

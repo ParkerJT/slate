@@ -25,6 +25,7 @@ import { ElementsHelpPanel } from "./ElementsHelpPanel";
 import { SceneNavigator } from "./SceneNavigator";
 import { DialogueTuner } from "./DialogueTuner";
 import { SmartRenameDialog } from "./SmartRenameDialog";
+import { CutShelfPanel } from "../../shelf/CutShelfPanel";
 import { FountainEditor, openFindPanel } from "../FountainEditor";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 
@@ -36,6 +37,7 @@ interface WysiwygEditorProps {
   onFindOpenChange?: (open: boolean) => void;
   activeBlockId?: string | null;
   onActiveBlockIdChange?: (id: string | null) => void;
+  documentTitle?: string;
 }
 
 export function WysiwygEditor({
@@ -46,6 +48,7 @@ export function WysiwygEditor({
   onFindOpenChange,
   activeBlockId,
   onActiveBlockIdChange,
+  documentTitle,
 }: WysiwygEditorProps) {
   const [showRaw, setShowRaw] = useState(false);
   const [findQuery, setFindQuery] = useState("");
@@ -55,6 +58,8 @@ export function WysiwygEditor({
   const [outlineOpen, setOutlineOpen] = useState(true);
   const [tunerOpen, setTunerOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
+  const [shelfOpen, setShelfOpen] = useState(false);
+  const [selectionText, setSelectionText] = useState("");
   const initial = useMemo(() => fountainToDocument(source), []);
   const [titlePage, setTitlePage] = useState<TitlePageMeta>(initial.titlePage);
   const [blocks, setBlocks] = useState<Block[]>(initial.blocks);
@@ -249,6 +254,31 @@ export function WysiwygEditor({
     return () => window.removeEventListener("click", onClick);
   }, [moreOpen]);
 
+  useEffect(() => {
+    const onSel = () => {
+      const sel = window.getSelection()?.toString() ?? "";
+      setSelectionText(sel);
+    };
+    document.addEventListener("selectionchange", onSel);
+    return () => document.removeEventListener("selectionchange", onSel);
+  }, []);
+
+  const insertShelfText = (text: string) => {
+    const lines = text.replace(/\r\n/g, "\n").split("\n").filter((l) => l.length);
+    if (lines.length === 0) return;
+    const idx = activeBlockId
+      ? blocks.findIndex((b) => b.id === activeBlockId)
+      : blocks.length - 1;
+    const at = idx >= 0 ? idx + 1 : blocks.length;
+    const inserted = lines.map((line) => createBlock("action", line));
+    const next = [
+      ...blocks.slice(0, at),
+      ...inserted,
+      ...blocks.slice(at),
+    ];
+    commit(next, inserted[0]?.id);
+  };
+
   const runFind = () => {
     if (!findQuery) return;
     const idx = blocks.findIndex((b) =>
@@ -290,10 +320,22 @@ export function WysiwygEditor({
       showTuner={tunerOpen}
       onToggleTuner={() => setTunerOpen((v) => !v)}
       onOpenRename={() => setRenameOpen(true)}
+      showShelf={shelfOpen}
+      onToggleShelf={() => setShelfOpen((v) => !v)}
       showRaw={showRaw}
       onToggleRaw={() => setShowRaw((v) => !v)}
       moreOpen={moreOpen}
       onMoreOpenChange={setMoreOpen}
+    />
+  );
+
+  const shelfPanel = (
+    <CutShelfPanel
+      open={shelfOpen}
+      onClose={() => setShelfOpen(false)}
+      selectionText={selectionText}
+      sourceTitle={documentTitle}
+      onInsert={insertShelfText}
     />
   );
 
@@ -328,6 +370,7 @@ export function WysiwygEditor({
             onChangeBlocks={(next, focusId) => commit(next, focusId)}
             onJump={jumpToBlock}
           />
+          {shelfPanel}
         </div>
         <ElementsHelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
         <SmartRenameDialog
@@ -447,6 +490,7 @@ export function WysiwygEditor({
           onChangeBlocks={(next, focusId) => commit(next, focusId)}
           onJump={jumpToBlock}
         />
+        {shelfPanel}
       </div>
       <ElementsHelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
       <SmartRenameDialog
