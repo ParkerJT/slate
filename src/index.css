@@ -38,6 +38,30 @@
   -webkit-font-smoothing: antialiased;
 }
 
+html.theme-light {
+  color-scheme: light;
+}
+
+html.theme-light body {
+  background:
+    radial-gradient(1200px 700px at 18% -10%, rgba(196, 163, 90, 0.12), transparent 55%),
+    linear-gradient(180deg, #f7f2e8, #e8dfd0);
+  color: #2a2621;
+}
+
+html.theme-light .text-paper-50,
+html.theme-light .text-paper-100 {
+  color: #1f1c18;
+}
+
+html.theme-light .text-ink-muted {
+  color: #6f675c;
+}
+
+html.theme-light .text-ink-soft {
+  color: #3d3830;
+}
+
 * {
   box-sizing: border-box;
 }
