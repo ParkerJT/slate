@@ -59,6 +59,7 @@ export function WysiwygEditor({
   const [tunerOpen, setTunerOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [shelfOpen, setShelfOpen] = useState(false);
+  const [typewriter, setTypewriter] = useState(false);
   const [selectionText, setSelectionText] = useState("");
   const initial = useMemo(() => fountainToDocument(source), []);
   const [titlePage, setTitlePage] = useState<TitlePageMeta>(initial.titlePage);
@@ -67,6 +68,9 @@ export function WysiwygEditor({
   const blockRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const rawRef = useRef<ReactCodeMirrorRef | null>(null);
   const skipNextSourceSync = useRef(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const typewriterRef = useRef(typewriter);
+  typewriterRef.current = typewriter;
 
   // External source changes (sample open, raw edit) → re-parse once
   useEffect(() => {
@@ -150,15 +154,38 @@ export function WysiwygEditor({
     commit(next, activeBlockId);
   };
 
+  const keepEyeLine = useCallback((blockId: string) => {
+    if (!typewriterRef.current) return;
+    const scroller = scrollRef.current;
+    const el = blockRefs.current.get(blockId);
+    if (!scroller || !el) return;
+    const scrollerRect = scroller.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const targetY = scrollerRect.top + scrollerRect.height * 0.38;
+    const delta = elRect.top - targetY;
+    scroller.scrollTop += delta;
+  }, []);
+
   const jumpToBlock = (blockId: string) => {
     onActiveBlockIdChange?.(blockId);
     queueMicrotask(() => {
       const el = blockRefs.current.get(blockId);
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
-      el?.focus();
-      if (el) placeCaretAtEnd(el);
+      if (typewriterRef.current) {
+        el?.focus();
+        if (el) placeCaretAtEnd(el);
+        keepEyeLine(blockId);
+      } else {
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        el?.focus();
+        if (el) placeCaretAtEnd(el);
+      }
     });
   };
+
+  useEffect(() => {
+    if (!typewriter || !activeBlockId) return;
+    keepEyeLine(activeBlockId);
+  }, [typewriter, activeBlockId, blocks, keepEyeLine]);
 
   const onOutlineReorder = (dragId: string, dropId: string) => {
     const next = reorderOutline(blocks, dragId, dropId);
@@ -322,6 +349,8 @@ export function WysiwygEditor({
       onOpenRename={() => setRenameOpen(true)}
       showShelf={shelfOpen}
       onToggleShelf={() => setShelfOpen((v) => !v)}
+      typewriter={typewriter}
+      onToggleTypewriter={() => setTypewriter((v) => !v)}
       showRaw={showRaw}
       onToggleRaw={() => setShowRaw((v) => !v)}
       moreOpen={moreOpen}
@@ -435,8 +464,22 @@ export function WysiwygEditor({
             onClose={() => setOutlineOpen(false)}
           />
         ) : null}
-        <div className="slate-preview-root min-h-0 flex-1 overflow-auto px-4 py-6">
-          <div className="animate-slate-in mx-auto max-w-[8.5in]">
+        <div
+          ref={scrollRef}
+          className={
+            typewriter
+              ? "slate-preview-root slate-typewriter min-h-0 flex-1 overflow-auto px-4 py-6"
+              : "slate-preview-root min-h-0 flex-1 overflow-auto px-4 py-6"
+          }
+        >
+          <div
+            className="animate-slate-in mx-auto max-w-[8.5in]"
+            style={
+              typewriter
+                ? { paddingTop: "32vh", paddingBottom: "48vh" }
+                : undefined
+            }
+          >
             {pages.map((pageBlocks, pageIndex) => (
               <section
                 key={pageIndex}
@@ -458,13 +501,21 @@ export function WysiwygEditor({
                         if (el) blockRefs.current.set(block.id, el);
                         else blockRefs.current.delete(block.id);
                       }}
-                      onFocus={() => onActiveBlockIdChange?.(block.id)}
+                      onFocus={() => {
+                        onActiveBlockIdChange?.(block.id);
+                        if (typewriterRef.current) {
+                          requestAnimationFrame(() => keepEyeLine(block.id));
+                        }
+                      }}
                       onInput={(text) => {
                         const next = blocks.map((b) =>
                           b.id === block.id ? { ...b, text } : b,
                         );
                         setBlocks(next);
                         emit(next);
+                        if (typewriterRef.current) {
+                          requestAnimationFrame(() => keepEyeLine(block.id));
+                        }
                       }}
                       onKeyDown={(e) => onBlockKeyDown(e, index)}
                     />
