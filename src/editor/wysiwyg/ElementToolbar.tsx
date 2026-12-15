@@ -38,6 +38,7 @@ interface ElementToolbarProps {
   onToggleOutline?: () => void;
   showTuner?: boolean;
   onToggleTuner?: () => void;
+  onOpenRename?: () => void;
   showRaw: boolean;
   onToggleRaw: () => void;
   moreOpen: boolean;
@@ -66,6 +67,7 @@ export function ElementToolbar({
   onToggleOutline,
   showTuner,
   onToggleTuner,
+  onOpenRename,
   showRaw,
   onToggleRaw,
   moreOpen,
@@ -208,6 +210,16 @@ export function ElementToolbar({
           }
         >
           Tuner
+        </button>
+      ) : null}
+      {onOpenRename ? (
+        <button
+          type="button"
+          onClick={onOpenRename}
+          title="Rename character or location everywhere"
+          className="rounded-md px-2.5 py-1 text-xs text-ink-muted transition hover:bg-charcoal-700 hover:text-paper-50"
+        >
+          Rename
         </button>
       ) : null}
       <button

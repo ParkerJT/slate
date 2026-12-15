@@ -24,6 +24,7 @@ import { ElementToolbar } from "./ElementToolbar";
 import { ElementsHelpPanel } from "./ElementsHelpPanel";
 import { SceneNavigator } from "./SceneNavigator";
 import { DialogueTuner } from "./DialogueTuner";
+import { SmartRenameDialog } from "./SmartRenameDialog";
 import { FountainEditor, openFindPanel } from "../FountainEditor";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 
@@ -53,6 +54,7 @@ export function WysiwygEditor({
   const [moreOpen, setMoreOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(true);
   const [tunerOpen, setTunerOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
   const initial = useMemo(() => fountainToDocument(source), []);
   const [titlePage, setTitlePage] = useState<TitlePageMeta>(initial.titlePage);
   const [blocks, setBlocks] = useState<Block[]>(initial.blocks);
@@ -287,6 +289,7 @@ export function WysiwygEditor({
       onToggleOutline={() => setOutlineOpen((v) => !v)}
       showTuner={tunerOpen}
       onToggleTuner={() => setTunerOpen((v) => !v)}
+      onOpenRename={() => setRenameOpen(true)}
       showRaw={showRaw}
       onToggleRaw={() => setShowRaw((v) => !v)}
       moreOpen={moreOpen}
@@ -327,6 +330,12 @@ export function WysiwygEditor({
           />
         </div>
         <ElementsHelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
+        <SmartRenameDialog
+          open={renameOpen}
+          blocks={blocks}
+          onClose={() => setRenameOpen(false)}
+          onApply={(next) => commit(next)}
+        />
       </div>
     );
   }
@@ -440,6 +449,12 @@ export function WysiwygEditor({
         />
       </div>
       <ElementsHelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <SmartRenameDialog
+        open={renameOpen}
+        blocks={blocks}
+        onClose={() => setRenameOpen(false)}
+        onApply={(next) => commit(next)}
+      />
     </div>
   );
 }
