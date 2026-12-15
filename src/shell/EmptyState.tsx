@@ -1,8 +1,18 @@
+import type { RecentFile } from "./prefs";
+
 interface EmptyStateProps {
   onOpenSample: () => void;
+  onOpenFile?: () => void;
+  onNew?: () => void;
+  recents?: RecentFile[];
 }
 
-export function EmptyState({ onOpenSample }: EmptyStateProps) {
+export function EmptyState({
+  onOpenSample,
+  onOpenFile,
+  onNew,
+  recents = [],
+}: EmptyStateProps) {
   return (
     <div className="flex h-full items-center justify-center px-8">
       <div className="animate-slate-in max-w-xl text-center">
@@ -19,8 +29,8 @@ export function EmptyState({ onOpenSample }: EmptyStateProps) {
           Slate
         </h1>
         <p className="mx-auto mb-8 max-w-md text-base leading-relaxed text-ink-muted">
-          An offline Fountain screenplay editor. Calm stage light, industry
-          formatting, and a quiet room to write.
+          Write on formatted pages. Fountain on disk. Calm stage light and a
+          quiet room to draft.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <button
@@ -30,10 +40,40 @@ export function EmptyState({ onOpenSample }: EmptyStateProps) {
           >
             Open sample script
           </button>
-          <span className="text-sm text-ink-muted">
-            Write on formatted pages · Fountain on disk
-          </span>
+          {onNew ? (
+            <button
+              type="button"
+              onClick={onNew}
+              className="rounded-md border border-charcoal-600 px-5 py-2.5 text-sm text-ink-soft transition hover:border-tungsten-500/60"
+            >
+              New
+            </button>
+          ) : null}
+          {onOpenFile ? (
+            <button
+              type="button"
+              onClick={onOpenFile}
+              className="rounded-md border border-charcoal-600 px-5 py-2.5 text-sm text-ink-soft transition hover:border-tungsten-500/60"
+            >
+              Open…
+            </button>
+          ) : null}
         </div>
+        {recents.length > 0 ? (
+          <div className="mx-auto mt-10 max-w-sm text-left">
+            <p className="mb-2 text-xs tracking-[0.2em] text-ink-muted uppercase">
+              Recent
+            </p>
+            <ul className="space-y-1">
+              {recents.slice(0, 5).map((r) => (
+                <li key={r.path} className="truncate text-sm text-ink-soft">
+                  {r.name}
+                  <span className="ml-2 text-xs text-ink-muted">{r.path}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </div>
     </div>
   );

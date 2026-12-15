@@ -57,14 +57,23 @@ See [`examples/sample.fountain`](examples/sample.fountain) — title page, multi
 - **Go to scene** — toolbar or `Ctrl/Cmd+Shift+G`
 - **Raw** — optional advanced Fountain source view (not the default)
 
+## App shell
+
+- **Tabs** for multiple documents; dirty `•` indicator; close confirms when dirty
+- **File** New / Open / Save / Save As (native menu in Tauri; toolbar in browser)
+- **Autosave** when a file path is known (1.5s debounce)
+- **Recent files** listed on the empty state (local)
+- **Theme** System / Light / Dark (View menu)
+
 ## Architecture (v1)
 
 ```
-src-tauri/     Rust: window, menus, fs, print/PDF (upcoming)
+src-tauri/     Rust: window, native menus, fs, dialogs
 src/
-  shell/       App chrome, empty state
-  fountain/    Parser adapter (fountain-js) + title metadata + HTML render
-  preview/     US Letter preview / print CSS (Courier Prime)
+  shell/       Tabs, theme, file I/O, empty state
+  editor/      WYSIWYG page editor + optional raw CM6
+  fountain/    Parser adapter + title metadata + HTML render
+  preview/     Shared US Letter layout CSS (Courier Prime)
 examples/      Golden Fountain samples
 ```
 
