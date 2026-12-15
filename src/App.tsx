@@ -27,6 +27,12 @@ import {
   printScreenplay,
 } from "./export/printDocument";
 import { PomodoroTimer } from "./timer/PomodoroTimer";
+import { WritingStatsBadge } from "./stats/WritingStatsBadge";
+import {
+  loadWritingStats,
+  recordProgress,
+  type WritingStatsState,
+} from "./stats/writingStats";
 
 export default function App() {
   const { setMode } = useTheme();
@@ -38,8 +44,10 @@ export default function App() {
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [recents, setRecents] = useState<RecentFile[]>(() => loadRecents());
   const [error, setError] = useState<string | null>(null);
+  const [statsVersion, setStatsVersion] = useState(0);
   const autosaveTimer = useRef<number | null>(null);
   const activeRef = useRef<DocTab | null>(null);
+  const statsRef = useRef<WritingStatsState>(loadWritingStats());
 
   const active = useMemo(
     () => tabs.find((t) => t.id === activeId) ?? null,
@@ -275,9 +283,17 @@ export default function App() {
       : "Slate";
   }, [active]);
 
-  const words = active
-    ? wordCount(fountainToDocument(active.content).blocks)
+  const doc = active ? fountainToDocument(active.content) : null;
+  const words = doc ? wordCount(doc.blocks) : 0;
+  const pages = doc
+    ? Math.max(1, Math.ceil(doc.blocks.length / 55))
     : 0;
+
+  useEffect(() => {
+    if (!active) return;
+    statsRef.current = recordProgress(statsRef.current, words, pages);
+    setStatsVersion((v) => v + 1);
+  }, [active, words, pages]);
 
   const toolbar = (
     <div className="flex items-center gap-2">
@@ -324,7 +340,17 @@ export default function App() {
           >
             PDF
           </button>
-          <span className="text-xs text-ink-muted">{words} words</span>
+          <span className="text-xs text-ink-muted">
+            {words} words · ~{pages}p
+          </span>
+          <WritingStatsBadge
+            key={statsVersion}
+            words={words}
+            pages={pages}
+            onStatsChange={(s) => {
+              statsRef.current = s;
+            }}
+          />
         </>
       ) : null}
     </div>
