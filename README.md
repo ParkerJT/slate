@@ -46,13 +46,16 @@ Produces platform installers under `src-tauri/target/release/bundle/`.
 
 See [`examples/sample.fountain`](examples/sample.fountain) — title page, multiple scenes, dual dialogue, notes, transition, and centered text. Open it from the empty state in the app.
 
-## Editor (M2)
+## Editor
 
-- **Tab / Shift+Tab** — cycle line element: Action → Character → Dialogue → Parenthetical
-- **Enter** — Fountain-aware newlines (e.g. Character → Dialogue, Dialogue → blank Action)
-- **Autocomplete** — characters, scene headings, and transitions while typing
-- **Find / replace** — toolbar **Find…** or `Ctrl/Cmd+F` (CodeMirror search panel)
+**Default surface:** WYSIWYG formatted US Letter pages (Courier Prime, industry indents). `.fountain` remains the on-disk format with round-trip serialize/parse.
+
+- **Tab / Shift+Tab** — cycle Action → Character → Dialogue → Parenthetical
+- **Smart Enter** — Scene → Action; Character → Dialogue; Dialogue → responding character when inferable; Transition → Scene
+- **⌘/Ctrl+1–6** — Scene / Action / Character / Dialogue / Parenthetical / Transition
+- **Find / replace** — toolbar or `Ctrl/Cmd+F`
 - **Go to scene** — toolbar or `Ctrl/Cmd+Shift+G`
+- **Raw** — optional advanced Fountain source view (not the default)
 
 ## Architecture (v1)
 

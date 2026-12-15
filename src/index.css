@@ -6,6 +6,7 @@
 @import "@fontsource/courier-prime/400.css";
 @import "@fontsource/courier-prime/700.css";
 @import "./preview/preview.css";
+@import "./editor/wysiwyg/wysiwyg.css";
 
 @theme {
   --font-display: "Syne", sans-serif;

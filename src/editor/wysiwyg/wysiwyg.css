@@ -1,0 +1,104 @@
+/* Editable screenplay pages — shares layout tokens with preview.css */
+
+.slate-page--editable {
+  cursor: text;
+}
+
+.slate-block {
+  outline: none;
+  min-height: 1em;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0 0 1em;
+  border-radius: 2px;
+}
+
+.slate-block--active {
+  box-shadow: inset 0 0 0 1px rgba(196, 163, 90, 0.35);
+  background: rgba(196, 163, 90, 0.04);
+}
+
+.slate-block--scene_heading {
+  text-transform: uppercase;
+  font-weight: 700;
+  margin-top: 2em;
+}
+
+.slate-block--transition {
+  text-align: right;
+  text-transform: uppercase;
+  margin-left: 4in;
+}
+
+.slate-block--action {
+  width: 6in;
+}
+
+.slate-block--character {
+  margin-left: 2.2in;
+  width: 4in;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.slate-block--dialogue {
+  margin-left: 1in;
+  width: 3.5in;
+}
+
+.slate-block--parenthetical {
+  margin-left: 1.6in;
+  width: 2in;
+  font-style: italic;
+}
+
+.slate-block--centered {
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.slate-block--note {
+  color: #6b5e4a;
+  font-style: italic;
+}
+
+.slate-block--note::before {
+  content: "[[";
+}
+.slate-block--note::after {
+  content: "]]";
+}
+
+.slate-block--page_break {
+  border-top: 1px dashed #bbb;
+  color: #999;
+  text-align: center;
+  font-size: 10pt;
+  margin: 1.5em 0;
+}
+
+.slate-block:empty::before {
+  color: #b0a89a;
+  font-style: italic;
+  font-weight: 400;
+  text-transform: none;
+}
+
+.slate-block--scene_heading:empty::before {
+  content: "INT. LOCATION - DAY";
+}
+.slate-block--action:empty::before {
+  content: "Action…";
+}
+.slate-block--character:empty::before {
+  content: "CHARACTER";
+}
+.slate-block--dialogue:empty::before {
+  content: "Dialogue…";
+}
+.slate-block--parenthetical:empty::before {
+  content: "parenthetical";
+}
+.slate-block--transition:empty::before {
+  content: "CUT TO:";
+}

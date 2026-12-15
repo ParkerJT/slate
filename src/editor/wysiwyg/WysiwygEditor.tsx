@@ -1,0 +1,439 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+import {
+  createBlock,
+  documentToFountain,
+  fountainToDocument,
+  type Block,
+  type BlockType,
+} from "../document";
+import type { TitlePageMeta } from "../../fountain/types";
+import {
+  applySmartEnter,
+  cycleBlockType,
+  formatTextForType,
+} from "./smartEnter";
+import { ElementToolbar } from "./ElementToolbar";
+import { FountainEditor, openFindPanel } from "../FountainEditor";
+import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
+
+interface WysiwygEditorProps {
+  source: string;
+  onChange: (source: string) => void;
+  onRequestGoToScene: () => void;
+  findOpen?: boolean;
+  onFindOpenChange?: (open: boolean) => void;
+  activeBlockId?: string | null;
+  onActiveBlockIdChange?: (id: string | null) => void;
+}
+
+export function WysiwygEditor({
+  source,
+  onChange,
+  onRequestGoToScene,
+  findOpen = false,
+  onFindOpenChange,
+  activeBlockId,
+  onActiveBlockIdChange,
+}: WysiwygEditorProps) {
+  const [showRaw, setShowRaw] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [replaceQuery, setReplaceQuery] = useState("");
+  const initial = useMemo(() => fountainToDocument(source), []);
+  const [titlePage, setTitlePage] = useState<TitlePageMeta>(initial.titlePage);
+  const [blocks, setBlocks] = useState<Block[]>(initial.blocks);
+  const sourceRef = useRef(source);
+  const blockRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const rawRef = useRef<ReactCodeMirrorRef | null>(null);
+  const skipNextSourceSync = useRef(false);
+
+  // External source changes (sample open, raw edit) → re-parse once
+  useEffect(() => {
+    if (skipNextSourceSync.current) {
+      skipNextSourceSync.current = false;
+      sourceRef.current = source;
+      return;
+    }
+    if (source === sourceRef.current) return;
+    sourceRef.current = source;
+    const doc = fountainToDocument(source);
+    setTitlePage(doc.titlePage);
+    setBlocks(doc.blocks);
+  }, [source]);
+
+  const emit = useCallback(
+    (nextBlocks: Block[], nextTitle: TitlePageMeta = titlePage) => {
+      const fountain = documentToFountain({
+        titlePage: nextTitle,
+        blocks: nextBlocks,
+      });
+      skipNextSourceSync.current = true;
+      sourceRef.current = fountain;
+      onChange(fountain);
+    },
+    [onChange, titlePage],
+  );
+
+  const commit = useCallback(
+    (nextBlocks: Block[], focusId?: string) => {
+      setBlocks(nextBlocks);
+      emit(nextBlocks);
+      if (focusId) {
+        onActiveBlockIdChange?.(focusId);
+        queueMicrotask(() => {
+          const el = blockRefs.current.get(focusId);
+          if (el) {
+            if (el.innerText !== nextBlocks.find((b) => b.id === focusId)?.text) {
+              el.innerText =
+                nextBlocks.find((b) => b.id === focusId)?.text ?? "";
+            }
+            el.focus();
+            placeCaretAtEnd(el);
+          }
+        });
+      }
+    },
+    [emit, onActiveBlockIdChange],
+  );
+
+  const activeType = useMemo(() => {
+    if (!activeBlockId) return null;
+    return blocks.find((b) => b.id === activeBlockId)?.type ?? null;
+  }, [blocks, activeBlockId]);
+
+  const setBlockType = (type: BlockType) => {
+    if (!activeBlockId) return;
+    const next = blocks.map((b) =>
+      b.id === activeBlockId
+        ? { ...b, type, text: formatTextForType(b.text, type) }
+        : b,
+    );
+    commit(next, activeBlockId);
+  };
+
+  const onBlockKeyDown = (
+    e: ReactKeyboardEvent<HTMLDivElement>,
+    index: number,
+  ) => {
+    const block = blocks[index];
+
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const direction = e.shiftKey ? -1 : 1;
+      const type = cycleBlockType(block.type, direction);
+      const el = blockRefs.current.get(block.id);
+      const text = el?.innerText.replace(/\n/g, "") ?? block.text;
+      const next = blocks.map((b, i) =>
+        i === index
+          ? { ...b, type, text: formatTextForType(text, type) }
+          : b,
+      );
+      commit(next, block.id);
+      return;
+    }
+
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      const el = blockRefs.current.get(block.id);
+      const text = el?.innerText.replace(/\n/g, "") ?? block.text;
+      const flushed = blocks.map((b, i) =>
+        i === index ? { ...b, text } : b,
+      );
+      const result = applySmartEnter(flushed, index);
+      commit(result.blocks, result.focusId);
+      return;
+    }
+
+    if (e.key === "Backspace") {
+      const el = blockRefs.current.get(block.id);
+      const text = el?.innerText ?? block.text;
+      if (!text && blocks.length > 1) {
+        e.preventDefault();
+        const next = blocks.filter((_, i) => i !== index);
+        const focus = next[Math.max(0, index - 1)]?.id;
+        commit(next, focus);
+      }
+    }
+
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key >= "1" && e.key <= "6") {
+      e.preventDefault();
+      const types: BlockType[] = [
+        "scene_heading",
+        "action",
+        "character",
+        "dialogue",
+        "parenthetical",
+        "transition",
+      ];
+      const type = types[Number(e.key) - 1];
+      const el = blockRefs.current.get(block.id);
+      const text = el?.innerText.replace(/\n/g, "") ?? block.text;
+      const next = blocks.map((b, i) =>
+        i === index
+          ? { ...b, type, text: formatTextForType(text, type) }
+          : b,
+      );
+      commit(next, block.id);
+    }
+  };
+
+  useEffect(() => {
+    if (!findOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onFindOpenChange?.(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [findOpen, onFindOpenChange]);
+
+  const runFind = () => {
+    if (!findQuery) return;
+    const idx = blocks.findIndex((b) =>
+      b.text.toLowerCase().includes(findQuery.toLowerCase()),
+    );
+    if (idx >= 0) {
+      onActiveBlockIdChange?.(blocks[idx].id);
+      blockRefs.current.get(blocks[idx].id)?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      blockRefs.current.get(blocks[idx].id)?.focus();
+    }
+  };
+
+  const runReplaceAll = () => {
+    if (!findQuery) return;
+    const next = blocks.map((b) => ({
+      ...b,
+      text: b.text.split(findQuery).join(replaceQuery),
+    }));
+    commit(next);
+  };
+
+  const pages = useMemo(() => paginateBlocks(blocks), [blocks]);
+
+  if (showRaw) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <ElementToolbar
+          activeType={activeType}
+          onSetType={setBlockType}
+          onFind={() => openFindPanel(rawRef)}
+          onGoToScene={onRequestGoToScene}
+          showRaw={showRaw}
+          onToggleRaw={() => setShowRaw(false)}
+        />
+        <div className="min-h-0 flex-1">
+          <FountainEditor
+            value={source}
+            onChange={(v) => {
+              skipNextSourceSync.current = false;
+              onChange(v);
+            }}
+            editorRef={rawRef}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <ElementToolbar
+        activeType={activeType}
+        onSetType={setBlockType}
+        onFind={() => onFindOpenChange?.(true)}
+        onGoToScene={onRequestGoToScene}
+        showRaw={showRaw}
+        onToggleRaw={() => setShowRaw(true)}
+      />
+      {findOpen ? (
+        <div className="slate-chrome flex flex-wrap items-center gap-2 border-b border-charcoal-600/60 bg-charcoal-800 px-3 py-2">
+          <input
+            value={findQuery}
+            onChange={(e) => setFindQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && runFind()}
+            placeholder="Find…"
+            className="rounded-md border border-charcoal-600 bg-charcoal-900 px-2 py-1 text-sm text-paper-50 outline-none focus:ring-1 focus:ring-tungsten-500"
+            autoFocus
+          />
+          <input
+            value={replaceQuery}
+            onChange={(e) => setReplaceQuery(e.target.value)}
+            placeholder="Replace…"
+            className="rounded-md border border-charcoal-600 bg-charcoal-900 px-2 py-1 text-sm text-paper-50 outline-none focus:ring-1 focus:ring-tungsten-500"
+          />
+          <button
+            type="button"
+            onClick={runFind}
+            className="rounded-md border border-charcoal-600 px-2 py-1 text-xs text-ink-soft"
+          >
+            Find next
+          </button>
+          <button
+            type="button"
+            onClick={runReplaceAll}
+            className="rounded-md border border-charcoal-600 px-2 py-1 text-xs text-ink-soft"
+          >
+            Replace all
+          </button>
+          <button
+            type="button"
+            onClick={() => onFindOpenChange?.(false)}
+            className="rounded-md px-2 py-1 text-xs text-ink-muted"
+          >
+            Close
+          </button>
+        </div>
+      ) : null}
+      <div className="slate-preview-root min-h-0 flex-1 overflow-auto px-4 py-6">
+        <div className="animate-slate-in mx-auto max-w-[8.5in]">
+          {pages.map((pageBlocks, pageIndex) => (
+            <section
+              key={pageIndex}
+              className="slate-page slate-page--editable mb-6"
+              data-page={pageIndex + 1}
+            >
+              {pageIndex > 0 ? (
+                <div className="slate-page-number" aria-hidden>
+                  {pageIndex + 1}
+                </div>
+              ) : null}
+              <div className="slate-script">
+                {pageBlocks.map(({ block, index }) => (
+                  <BlockEditor
+                    key={block.id}
+                    block={block}
+                    active={activeBlockId === block.id}
+                    inputRef={(el) => {
+                      if (el) blockRefs.current.set(block.id, el);
+                      else blockRefs.current.delete(block.id);
+                    }}
+                    onFocus={() => onActiveBlockIdChange?.(block.id)}
+                    onInput={(text) => {
+                      const next = blocks.map((b) =>
+                        b.id === block.id ? { ...b, text } : b,
+                      );
+                      setBlocks(next);
+                      emit(next);
+                    }}
+                    onKeyDown={(e) => onBlockKeyDown(e, index)}
+                  />
+                ))}
+                {pageBlocks.length === 0 ? (
+                  <button
+                    type="button"
+                    className="text-sm text-ink-muted"
+                    onClick={() => commit([createBlock("action", "")])}
+                  >
+                    Start writing…
+                  </button>
+                ) : null}
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BlockEditor({
+  block,
+  active,
+  inputRef,
+  onFocus,
+  onInput,
+  onKeyDown,
+}: {
+  block: Block;
+  active: boolean;
+  inputRef: (el: HTMLDivElement | null) => void;
+  onFocus: () => void;
+  onInput: (text: string) => void;
+  onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
+}) {
+  const className = [
+    "slate-block",
+    `slate-block--${block.type}`,
+    active ? "slate-block--active" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const refCb = (el: HTMLDivElement | null) => {
+    inputRef(el);
+    if (el && document.activeElement !== el && el.innerText !== block.text) {
+      el.innerText = block.text;
+    }
+  };
+
+  return (
+    <div
+      ref={refCb}
+      className={className}
+      contentEditable
+      suppressContentEditableWarning
+      role="textbox"
+      aria-label={block.type.replace("_", " ")}
+      data-block-id={block.id}
+      data-block-type={block.type}
+      onFocus={onFocus}
+      onInput={(e) =>
+        onInput(
+          (e.currentTarget as HTMLDivElement).innerText.replace(/\n/g, ""),
+        )
+      }
+      onKeyDown={onKeyDown}
+      onBlur={(e) =>
+        onInput(
+          (e.currentTarget as HTMLDivElement).innerText.replace(/\n/g, ""),
+        )
+      }
+    />
+  );
+}
+
+function placeCaretAtEnd(el: HTMLElement) {
+  const range = document.createRange();
+  const sel = window.getSelection();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  sel?.removeAllRanges();
+  sel?.addRange(range);
+}
+
+function paginateBlocks(
+  blocks: Block[],
+): { block: Block; index: number }[][] {
+  const pages: { block: Block; index: number }[][] = [[]];
+  let approx = 0;
+  const LINES_PER_PAGE = 55;
+
+  blocks.forEach((block, index) => {
+    if (block.type === "page_break" && pages[pages.length - 1].length > 0) {
+      pages.push([]);
+      approx = 0;
+      return;
+    }
+    const cost =
+      block.type === "scene_heading"
+        ? 3
+        : Math.max(1, Math.ceil(block.text.length / 60));
+    if (approx + cost > LINES_PER_PAGE && pages[pages.length - 1].length > 0) {
+      pages.push([]);
+      approx = 0;
+    }
+    pages[pages.length - 1].push({ block, index });
+    approx += cost;
+  });
+
+  return pages;
+}
