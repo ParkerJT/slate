@@ -9,7 +9,8 @@
   --slate-margin-left: 1.5in;
   --slate-margin-right: 1in;
   --slate-margin-top: 1in;
-  --slate-margin-bottom: 1in;
+  /* Slightly roomier bottom than classic 1" so lines never sit on the edge */
+  --slate-margin-bottom: 1.1in;
   --slate-script-font: "Courier Prime", "Courier New", Courier, monospace;
   --slate-script-size: 12pt;
   --slate-line-height: 1;
@@ -85,14 +86,16 @@
   font-size: 12pt;
 }
 
-/* Scene headings */
+/* Scene headings — never orphan from following action */
 .slate-script h3,
 .slate-script .scene-heading {
   text-transform: uppercase;
   font-weight: 700;
   margin-top: 2em;
   page-break-after: avoid;
-  break-after: avoid;
+  break-after: avoid-page;
+  page-break-inside: avoid;
+  break-inside: avoid;
 }
 
 /* Transitions — right aligned */
@@ -113,24 +116,51 @@
   width: 4in;
   text-transform: uppercase;
   page-break-after: avoid;
-  break-after: avoid;
+  break-after: avoid-page;
+  page-break-inside: avoid;
+  break-inside: avoid;
 }
 
 .slate-script .dialogue {
   margin-left: 1in;
   width: 3.5in;
+  page-break-before: avoid;
+  break-before: avoid-page;
 }
 
 .slate-script .parenthetical {
   margin-left: 1.6in;
   width: 2in;
   page-break-after: avoid;
-  break-after: avoid;
+  break-after: avoid-page;
+  page-break-before: avoid;
+  break-before: avoid-page;
+}
+
+.slate-script .character + .dialogue,
+.slate-script .character + .parenthetical,
+.slate-script .parenthetical + .dialogue,
+.slate-script .scene-heading + .action,
+.slate-script .scene-heading + .character {
+  page-break-before: avoid;
+  break-before: avoid-page;
 }
 
 .slate-script .centered {
   text-align: center;
   text-transform: uppercase;
+}
+
+.slate-script .lyrics {
+  margin-left: 1in;
+  width: 3.5in;
+  font-style: italic;
+}
+
+.slate-script .section,
+.slate-script .synopsis {
+  color: #6b5e4a;
+  font-style: italic;
 }
 
 .slate-script .note {
@@ -157,6 +187,8 @@
   width: 6in;
   margin: 0 0 1em;
   clear: both;
+  page-break-inside: avoid;
+  break-inside: avoid;
 }
 
 .slate-script .dual-dialogue .dual-left,
@@ -194,14 +226,18 @@
     display: none !important;
   }
 
-  .slate-page {
+  .slate-preview-root .slate-page {
     box-shadow: none;
     margin: 0;
+    width: auto;
+    min-height: 0;
+    /* Margins come from @page so continued pages keep bottom spacing */
+    padding: 0;
     page-break-after: always;
   }
 }
 
 @page {
   size: Letter;
-  margin: 0;
+  margin: 1in 1in 1.1in 1.5in;
 }

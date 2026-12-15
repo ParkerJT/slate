@@ -86,15 +86,11 @@ pub fn run() {
                 .item(&raw_item)
                 .build()?;
 
-            let focus_item = MenuItemBuilder::with_id("focus_mode", "Focus Mode")
-                .accelerator("CmdOrCtrl+Shift+F")
-                .build(handle)?;
-            let timer_item = MenuItemBuilder::with_id("focus_timer", "Start/Pause Timer")
+            let timer_item = MenuItemBuilder::with_id("timer_toggle", "Start/Pause Timer")
                 .accelerator("CmdOrCtrl+Shift+T")
                 .build(handle)?;
 
-            let focus_menu = SubmenuBuilder::new(handle, "Focus")
-                .item(&focus_item)
+            let timer_menu = SubmenuBuilder::new(handle, "Timer")
                 .item(&timer_item)
                 .build()?;
 
@@ -102,7 +98,7 @@ pub fn run() {
                 .item(&file_menu)
                 .item(&edit_menu)
                 .item(&view_menu)
-                .item(&focus_menu)
+                .item(&timer_menu)
                 .build()?;
 
             app.set_menu(menu)?;

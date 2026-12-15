@@ -29,6 +29,12 @@ export function nextTypeAfterEnter(type: BlockType): BlockType {
       return "action";
     case "note":
       return "action";
+    case "section":
+      return "synopsis";
+    case "synopsis":
+      return "scene_heading";
+    case "page_break":
+      return "scene_heading";
     default:
       return "action";
   }
@@ -96,6 +102,16 @@ export function formatTextForType(text: string, type: BlockType): string {
       const inner = trimmed.replace(/^\(|\)$/g, "");
       return inner;
     }
+    case "page_break":
+      return "===";
+    case "section":
+      return trimmed.replace(/^#+\s*/, "") || "Act";
+    case "synopsis":
+      return trimmed.replace(/^=\s*/, "");
+    case "centered":
+      return trimmed.replace(/^>\s?/, "").replace(/\s?<$/, "");
+    case "note":
+      return trimmed.replace(/^\[\[/, "").replace(/\]\]$/, "");
     default:
       return trimmed;
   }
