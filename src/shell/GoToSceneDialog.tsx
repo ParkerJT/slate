@@ -1,22 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { indexScript } from "../editor/fountainContext";
+import { fountainToDocument, listScenes } from "../editor/document";
 
 interface GoToSceneDialogProps {
   open: boolean;
   source: string;
   onClose: () => void;
-  onGoToLine: (lineNumber: number) => void;
+  onGoToScene: (scene: { id: string; label: string; index: number }) => void;
 }
 
 export function GoToSceneDialog({
   open,
   source,
   onClose,
-  onGoToLine,
+  onGoToScene,
 }: GoToSceneDialogProps) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const scenes = useMemo(() => indexScript(source).sceneHeadings, [source]);
+  const scenes = useMemo(
+    () => listScenes(fountainToDocument(source).blocks),
+    [source],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -75,17 +78,17 @@ export function GoToSceneDialog({
             </li>
           ) : (
             filtered.map((scene) => (
-              <li key={`${scene.lineNumber}-${scene.label}`}>
+              <li key={scene.id}>
                 <button
                   type="button"
                   className="flex w-full items-start gap-3 px-4 py-2.5 text-left text-sm transition hover:bg-charcoal-700/80"
                   onClick={() => {
-                    onGoToLine(scene.lineNumber);
+                    onGoToScene(scene);
                     onClose();
                   }}
                 >
                   <span className="mt-0.5 w-8 shrink-0 font-mono text-xs text-tungsten-500">
-                    {scene.lineNumber}
+                    {scene.index + 1}
                   </span>
                   <span className="font-mono text-paper-100">{scene.label}</span>
                 </button>
@@ -94,7 +97,8 @@ export function GoToSceneDialog({
           )}
         </ul>
         <p className="border-t border-charcoal-600 px-4 py-2 text-xs text-ink-muted">
-          Esc to close · {filtered.length} scene{filtered.length === 1 ? "" : "s"}
+          Esc to close · {filtered.length} scene
+          {filtered.length === 1 ? "" : "s"}
         </p>
       </div>
     </div>

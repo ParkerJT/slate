@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
+import { useCallback, useEffect, useState } from "react";
 import sampleFountain from "../examples/sample.fountain?raw";
-import { FountainEditor, openFindPanel } from "./editor/FountainEditor";
-import { goToLineInEditor } from "./editor/goToLine";
-import { PreviewPane } from "./preview/PreviewPane";
+import { WysiwygEditor } from "./editor/wysiwyg/WysiwygEditor";
+import { wordCount } from "./editor/document";
+import { fountainToDocument } from "./editor/document";
 import { AppShell } from "./shell/AppShell";
 import { EmptyState } from "./shell/EmptyState";
 import { GoToSceneDialog } from "./shell/GoToSceneDialog";
@@ -12,12 +11,12 @@ type ViewMode = "empty" | "edit";
 
 export default function App() {
   const [view, setView] = useState<ViewMode>("empty");
-  const [source, setSource] = useState<string>("");
+  const [source, setSource] = useState("");
   const [docTitle, setDocTitle] = useState("Untitled");
-  const [showPreview, setShowPreview] = useState(true);
   const [goToOpen, setGoToOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const editorRef = useRef<ReactCodeMirrorRef | null>(null);
 
   const openSample = useCallback(() => {
     try {
@@ -25,15 +24,17 @@ export default function App() {
       setSource(sampleFountain);
       setDocTitle("examples/sample.fountain");
       setView("edit");
-      setShowPreview(true);
+      setActiveBlockId(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load sample");
     }
   }, []);
 
+  const words =
+    view === "edit" ? wordCount(fountainToDocument(source).blocks) : 0;
+
   useEffect(() => {
-    document.title =
-      view === "edit" ? `Slate — ${docTitle}` : "Slate";
+    document.title = view === "edit" ? `Slate — ${docTitle}` : "Slate";
   }, [view, docTitle]);
 
   useEffect(() => {
@@ -46,7 +47,7 @@ export default function App() {
       }
       if (mod && e.key.toLowerCase() === "f" && !e.shiftKey) {
         e.preventDefault();
-        openFindPanel(editorRef);
+        setFindOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -55,28 +56,8 @@ export default function App() {
 
   const toolbar =
     view === "edit" ? (
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => openFindPanel(editorRef)}
-          className="rounded-md border border-charcoal-600 px-3 py-1.5 text-xs text-ink-soft transition hover:border-tungsten-500/60 hover:text-paper-50"
-        >
-          Find…
-        </button>
-        <button
-          type="button"
-          onClick={() => setGoToOpen(true)}
-          className="rounded-md border border-charcoal-600 px-3 py-1.5 text-xs text-ink-soft transition hover:border-tungsten-500/60 hover:text-paper-50"
-        >
-          Go to scene
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowPreview((v) => !v)}
-          className="rounded-md border border-charcoal-600 px-3 py-1.5 text-xs text-ink-soft transition hover:border-tungsten-500/60 hover:text-paper-50"
-        >
-          {showPreview ? "Hide preview" : "Show preview"}
-        </button>
+      <div className="flex items-center gap-3">
+        <span className="text-xs text-ink-muted">{words} words</span>
         <button
           type="button"
           onClick={() => setView("empty")}
@@ -96,32 +77,33 @@ export default function App() {
       ) : view === "empty" ? (
         <EmptyState onOpenSample={openSample} />
       ) : (
-        <div className="flex h-full min-h-0">
-          <section
-            className={
-              showPreview
-                ? "min-h-0 min-w-0 flex-1 border-r border-charcoal-600/60"
-                : "h-full min-w-0 flex-1"
-            }
-          >
-            <FountainEditor
-              value={source}
-              onChange={setSource}
-              editorRef={editorRef}
-            />
-          </section>
-          {showPreview ? (
-            <section className="min-h-0 min-w-0 flex-1">
-              <PreviewPane source={source} />
-            </section>
-          ) : null}
-        </div>
+        <WysiwygEditor
+          source={source}
+          onChange={setSource}
+          onRequestGoToScene={() => setGoToOpen(true)}
+          findOpen={findOpen}
+          onFindOpenChange={setFindOpen}
+          activeBlockId={activeBlockId}
+          onActiveBlockIdChange={setActiveBlockId}
+        />
       )}
       <GoToSceneDialog
         open={goToOpen}
         source={source}
         onClose={() => setGoToOpen(false)}
-        onGoToLine={(line) => goToLineInEditor(editorRef, line)}
+        onGoToScene={(scene) => {
+          setActiveBlockId(scene.id);
+          queueMicrotask(() => {
+            document
+              .querySelector(`[data-block-id="${scene.id}"]`)
+              ?.scrollIntoView({ behavior: "smooth", block: "center" });
+            (
+              document.querySelector(
+                `[data-block-id="${scene.id}"]`,
+              ) as HTMLElement | null
+            )?.focus();
+          });
+        }}
       />
     </AppShell>
   );

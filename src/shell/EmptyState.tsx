@@ -31,7 +31,7 @@ export function EmptyState({ onOpenSample }: EmptyStateProps) {
             Open sample script
           </button>
           <span className="text-sm text-ink-muted">
-            File → Open… coming in the shell milestone
+            Write on formatted pages · Fountain on disk
           </span>
         </div>
       </div>
