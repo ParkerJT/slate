@@ -26,6 +26,8 @@ import {
   mergeTitlePageIntoSource,
   printScreenplay,
 } from "./export/printDocument";
+import { FocusModeChrome } from "./focus/FocusMode";
+import { PomodoroTimer } from "./focus/PomodoroTimer";
 
 export default function App() {
   const { setMode } = useTheme();
@@ -34,6 +36,7 @@ export default function App() {
   const [goToOpen, setGoToOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [titleOpen, setTitleOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [recents, setRecents] = useState<RecentFile[]>(() => loadRecents());
   const [error, setError] = useState<string | null>(null);
@@ -210,6 +213,14 @@ export default function App() {
         case "file_title_page":
           setTitleOpen(true);
           break;
+        case "focus_mode":
+          setFocusMode((v) => !v);
+          break;
+        case "focus_timer":
+          window.dispatchEvent(
+            new CustomEvent("slate:menu", { detail: id }),
+          );
+          break;
         default:
           window.dispatchEvent(
             new CustomEvent("slate:menu", { detail: id }),
@@ -317,6 +328,13 @@ export default function App() {
           >
             PDF
           </button>
+          <button
+            type="button"
+            onClick={() => setFocusMode((v) => !v)}
+            className="rounded-md border border-charcoal-600 px-2 py-1 text-xs text-ink-soft"
+          >
+            {focusMode ? "Exit focus" : "Focus"}
+          </button>
           <span className="text-xs text-ink-muted">{words} words</span>
         </>
       ) : null}
@@ -324,9 +342,11 @@ export default function App() {
   );
 
   return (
+    <FocusModeChrome enabled={focusMode} onChange={setFocusMode}>
     <AppShell
       title={active ? `${active.dirty ? "• " : ""}${active.title}` : "Untitled"}
       toolbar={toolbar}
+      center={<PomodoroTimer compact />}
     >
       {tabs.length > 0 ? (
         <TabBar
@@ -418,5 +438,6 @@ export default function App() {
         </div>
       ) : null}
     </AppShell>
+    </FocusModeChrome>
   );
 }
