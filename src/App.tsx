@@ -21,6 +21,11 @@ import {
   markSaved,
   type DocTab,
 } from "./shell/tabs";
+import { TitlePageEditor } from "./titlepage/TitlePageEditor";
+import {
+  mergeTitlePageIntoSource,
+  printScreenplay,
+} from "./export/printDocument";
 
 export default function App() {
   const { setMode } = useTheme();
@@ -28,15 +33,18 @@ export default function App() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [goToOpen, setGoToOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
+  const [titleOpen, setTitleOpen] = useState(false);
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [recents, setRecents] = useState<RecentFile[]>(() => loadRecents());
   const [error, setError] = useState<string | null>(null);
   const autosaveTimer = useRef<number | null>(null);
+  const activeRef = useRef<DocTab | null>(null);
 
   const active = useMemo(
     () => tabs.find((t) => t.id === activeId) ?? null,
     [tabs, activeId],
   );
+  activeRef.current = active;
 
   const updateActive = useCallback(
     (updater: (tab: DocTab) => DocTab) => {
@@ -195,6 +203,13 @@ export default function App() {
         case "view_theme_light":
           setMode("light");
           break;
+        case "file_save_pdf":
+        case "file_print":
+          if (activeRef.current) printScreenplay(activeRef.current.content);
+          break;
+        case "file_title_page":
+          setTitleOpen(true);
+          break;
         default:
           window.dispatchEvent(
             new CustomEvent("slate:menu", { detail: id }),
@@ -286,7 +301,24 @@ export default function App() {
         </>
       ) : null}
       {active ? (
-        <span className="text-xs text-ink-muted">{words} words</span>
+        <>
+          <button
+            type="button"
+            onClick={() => setTitleOpen(true)}
+            className="rounded-md border border-charcoal-600 px-2 py-1 text-xs text-ink-soft"
+          >
+            Title page
+          </button>
+          <button
+            type="button"
+            onClick={() => printScreenplay(active.content)}
+            className="rounded-md border border-charcoal-600 px-2 py-1 text-xs text-ink-soft"
+            title="Save PDF As… / Print"
+          >
+            PDF
+          </button>
+          <span className="text-xs text-ink-muted">{words} words</span>
+        </>
       ) : null}
     </div>
   );
@@ -351,6 +383,40 @@ export default function App() {
           });
         }}
       />
+      {titleOpen && active ? (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[10vh] backdrop-blur-sm"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setTitleOpen(false);
+          }}
+        >
+          <div className="animate-slate-in w-full max-w-2xl rounded-lg border border-charcoal-600 bg-charcoal-800 p-5 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2
+                className="text-lg text-paper-50"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Title page
+              </h2>
+              <button
+                type="button"
+                className="text-sm text-ink-muted"
+                onClick={() => setTitleOpen(false)}
+              >
+                Done
+              </button>
+            </div>
+            <TitlePageEditor
+              value={fountainToDocument(active.content).titlePage}
+              onChange={(meta) => {
+                const next = mergeTitlePageIntoSource(active.content, meta);
+                updateActive((t) => markDirty(t, next));
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
     </AppShell>
   );
 }
