@@ -13,6 +13,7 @@ import {
   type Block,
   type BlockType,
 } from "../document";
+import { reorderOutline } from "../outline";
 import type { TitlePageMeta } from "../../fountain/types";
 import {
   applySmartEnter,
@@ -21,6 +22,7 @@ import {
 } from "./smartEnter";
 import { ElementToolbar } from "./ElementToolbar";
 import { ElementsHelpPanel } from "./ElementsHelpPanel";
+import { SceneNavigator } from "./SceneNavigator";
 import { FountainEditor, openFindPanel } from "../FountainEditor";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 
@@ -48,6 +50,7 @@ export function WysiwygEditor({
   const [replaceQuery, setReplaceQuery] = useState("");
   const [helpOpen, setHelpOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(true);
   const initial = useMemo(() => fountainToDocument(source), []);
   const [titlePage, setTitlePage] = useState<TitlePageMeta>(initial.titlePage);
   const [blocks, setBlocks] = useState<Block[]>(initial.blocks);
@@ -136,6 +139,23 @@ export function WysiwygEditor({
       b.id === activeBlockId ? { ...b, type, text: nextText } : b,
     );
     commit(next, activeBlockId);
+  };
+
+  const jumpToBlock = (blockId: string) => {
+    onActiveBlockIdChange?.(blockId);
+    queueMicrotask(() => {
+      const el = blockRefs.current.get(blockId);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.focus();
+      if (el) placeCaretAtEnd(el);
+    });
+  };
+
+  const onOutlineReorder = (dragId: string, dropId: string) => {
+    const next = reorderOutline(blocks, dragId, dropId);
+    if (next === blocks) return;
+    commit(next, dragId);
+    queueMicrotask(() => jumpToBlock(dragId));
   };
 
   const onBlockKeyDown = (
@@ -261,6 +281,8 @@ export function WysiwygEditor({
       }
       onGoToScene={onRequestGoToScene}
       onOpenHelp={() => setHelpOpen(true)}
+      showOutline={outlineOpen}
+      onToggleOutline={() => setOutlineOpen((v) => !v)}
       showRaw={showRaw}
       onToggleRaw={() => setShowRaw((v) => !v)}
       moreOpen={moreOpen}
@@ -272,15 +294,26 @@ export function WysiwygEditor({
     return (
       <div className="flex h-full min-h-0 flex-col">
         {toolbar}
-        <div className="min-h-0 flex-1">
-          <FountainEditor
-            value={source}
-            onChange={(v) => {
-              skipNextSourceSync.current = false;
-              onChange(v);
-            }}
-            editorRef={rawRef}
-          />
+        <div className="flex min-h-0 flex-1">
+          {outlineOpen ? (
+            <SceneNavigator
+              blocks={blocks}
+              activeBlockId={activeBlockId ?? null}
+              onJump={jumpToBlock}
+              onReorder={onOutlineReorder}
+              onClose={() => setOutlineOpen(false)}
+            />
+          ) : null}
+          <div className="min-h-0 flex-1">
+            <FountainEditor
+              value={source}
+              onChange={(v) => {
+                skipNextSourceSync.current = false;
+                onChange(v);
+              }}
+              editorRef={rawRef}
+            />
+          </div>
         </div>
         <ElementsHelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
       </div>
@@ -329,52 +362,63 @@ export function WysiwygEditor({
           </button>
         </div>
       ) : null}
-      <div className="slate-preview-root min-h-0 flex-1 overflow-auto px-4 py-6">
-        <div className="animate-slate-in mx-auto max-w-[8.5in]">
-          {pages.map((pageBlocks, pageIndex) => (
-            <section
-              key={pageIndex}
-              className="slate-page slate-page--editable mb-6"
-              data-page={pageIndex + 1}
-            >
-              {pageIndex > 0 ? (
-                <div className="slate-page-number" aria-hidden>
-                  {pageIndex + 1}
-                </div>
-              ) : null}
-              <div className="slate-script">
-                {pageBlocks.map(({ block, index }) => (
-                  <BlockEditor
-                    key={block.id}
-                    block={block}
-                    active={activeBlockId === block.id}
-                    inputRef={(el) => {
-                      if (el) blockRefs.current.set(block.id, el);
-                      else blockRefs.current.delete(block.id);
-                    }}
-                    onFocus={() => onActiveBlockIdChange?.(block.id)}
-                    onInput={(text) => {
-                      const next = blocks.map((b) =>
-                        b.id === block.id ? { ...b, text } : b,
-                      );
-                      setBlocks(next);
-                      emit(next);
-                    }}
-                    onKeyDown={(e) => onBlockKeyDown(e, index)}
-                  />
-                ))}
-                {pageBlocks.length === 0 ? (
-                  <button
-                    type="button"
-                    className="text-sm text-ink-muted"
-                    onClick={() => commit([createBlock("action", "")])}
-                  >
-                    Start writing…
-                  </button>
+      <div className="flex min-h-0 flex-1">
+        {outlineOpen ? (
+          <SceneNavigator
+            blocks={blocks}
+            activeBlockId={activeBlockId ?? null}
+            onJump={jumpToBlock}
+            onReorder={onOutlineReorder}
+            onClose={() => setOutlineOpen(false)}
+          />
+        ) : null}
+        <div className="slate-preview-root min-h-0 flex-1 overflow-auto px-4 py-6">
+          <div className="animate-slate-in mx-auto max-w-[8.5in]">
+            {pages.map((pageBlocks, pageIndex) => (
+              <section
+                key={pageIndex}
+                className="slate-page slate-page--editable mb-6"
+                data-page={pageIndex + 1}
+              >
+                {pageIndex > 0 ? (
+                  <div className="slate-page-number" aria-hidden>
+                    {pageIndex + 1}
+                  </div>
                 ) : null}
-              </div>
-            </section>
-          ))}
+                <div className="slate-script">
+                  {pageBlocks.map(({ block, index }) => (
+                    <BlockEditor
+                      key={block.id}
+                      block={block}
+                      active={activeBlockId === block.id}
+                      inputRef={(el) => {
+                        if (el) blockRefs.current.set(block.id, el);
+                        else blockRefs.current.delete(block.id);
+                      }}
+                      onFocus={() => onActiveBlockIdChange?.(block.id)}
+                      onInput={(text) => {
+                        const next = blocks.map((b) =>
+                          b.id === block.id ? { ...b, text } : b,
+                        );
+                        setBlocks(next);
+                        emit(next);
+                      }}
+                      onKeyDown={(e) => onBlockKeyDown(e, index)}
+                    />
+                  ))}
+                  {pageBlocks.length === 0 ? (
+                    <button
+                      type="button"
+                      className="text-sm text-ink-muted"
+                      onClick={() => commit([createBlock("action", "")])}
+                    >
+                      Start writing…
+                    </button>
+                  ) : null}
+                </div>
+              </section>
+            ))}
+          </div>
         </div>
       </div>
       <ElementsHelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />

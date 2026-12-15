@@ -34,6 +34,8 @@ interface ElementToolbarProps {
   onFind: () => void;
   onGoToScene: () => void;
   onOpenHelp: () => void;
+  showOutline?: boolean;
+  onToggleOutline?: () => void;
   showRaw: boolean;
   onToggleRaw: () => void;
   moreOpen: boolean;
@@ -58,6 +60,8 @@ export function ElementToolbar({
   onFind,
   onGoToScene,
   onOpenHelp,
+  showOutline,
+  onToggleOutline,
   showRaw,
   onToggleRaw,
   moreOpen,
@@ -174,6 +178,20 @@ export function ElementToolbar({
       >
         Scenes
       </button>
+      {onToggleOutline ? (
+        <button
+          type="button"
+          onClick={onToggleOutline}
+          title="Toggle outline navigator"
+          className={
+            showOutline
+              ? "rounded-md bg-tungsten-500/20 px-2.5 py-1 text-xs font-medium text-tungsten-400"
+              : "rounded-md px-2.5 py-1 text-xs text-ink-muted transition hover:bg-charcoal-700 hover:text-paper-50"
+          }
+        >
+          Outline
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={onToggleRaw}
