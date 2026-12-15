@@ -9,7 +9,7 @@ interface AppShellProps {
 
 export function AppShell({ title, children, toolbar, center }: AppShellProps) {
   return (
-    <div className="flex h-full flex-col text-ink-soft">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden text-ink-soft">
       <header className="slate-chrome flex h-12 shrink-0 items-center justify-between gap-3 border-b border-charcoal-600/60 bg-charcoal-900/70 px-4 backdrop-blur-md">
         <div className="flex min-w-0 items-center gap-3">
           <span
@@ -32,7 +32,9 @@ export function AppShell({ title, children, toolbar, center }: AppShellProps) {
         {center ? <div className="hidden sm:block">{center}</div> : null}
         {toolbar}
       </header>
-      <main className="min-h-0 flex-1">{children}</main>
+      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {children}
+      </main>
     </div>
   );
 }

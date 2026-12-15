@@ -32,10 +32,13 @@ const CHARACTER =
 function isSceneHeading(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
-  if (trimmed.startsWith(".")) {
+  // Fountain forced scene: a single leading "." (not ellipsis "...")
+  if (/^\.[^.…]/.test(trimmed) || /^\.\s+\S/.test(trimmed)) {
     return true;
   }
-  return /^(INT\.|EXT\.|INT\/EXT\.|I\/E\.|EST\.)/i.test(trimmed);
+  return /^(INT\.|EXT\.|EST\.|INT\/EXT\.|INT\.\/EXT\.|I\/E\.|E\/I\.)/i.test(
+    trimmed,
+  );
 }
 
 function isCharacterLine(text: string): boolean {

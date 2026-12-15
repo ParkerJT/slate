@@ -403,7 +403,7 @@ export function WysiwygEditor({
               onClose={() => setOutlineOpen(false)}
             />
           ) : null}
-          <div className="min-h-0 flex-1">
+          <div className="min-h-0 flex-1 bg-charcoal-900">
             <FountainEditor
               value={source}
               onChange={(v) => {

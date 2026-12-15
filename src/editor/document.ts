@@ -153,9 +153,7 @@ export function documentToFountain(doc: ScreenplayDocument): string {
             prev.type === "character" ||
             prev.type === "parenthetical" ||
             prev.type === "transition")) ||
-        (block.type === "character" &&
-          prev.type !== "action" &&
-          prev.type !== ("blank" as never)))
+        (block.type === "character" && prev.type !== "action"))
     ) {
       if (body.length && body[body.length - 1] !== "") body.push("");
     }
@@ -172,6 +170,10 @@ export function documentToFountain(doc: ScreenplayDocument): string {
     }
 
     body.push(line);
+    // Blank line after scene headings helps other Fountain tools (PDF uses blocks)
+    if (block.type === "scene_heading") {
+      body.push("");
+    }
   }
 
   const parts: string[] = [];
@@ -194,7 +196,8 @@ export function wordCount(blocks: Block[]): number {
 
 export function listScenes(
   blocks: Block[],
-): { id: string; label: string; index: number }[] {
+): { id: string; label: string; index: number; ordinal: number }[] {
+  let ordinal = 0;
   return blocks
     .map((b, index) => ({ b, index }))
     .filter(({ b }) => b.type === "scene_heading")
@@ -202,6 +205,7 @@ export function listScenes(
       id: b.id,
       label: b.text.trim() || "UNTITLED SCENE",
       index,
+      ordinal: ordinal++,
     }));
 }
 

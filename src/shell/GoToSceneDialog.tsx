@@ -5,7 +5,12 @@ interface GoToSceneDialogProps {
   open: boolean;
   source: string;
   onClose: () => void;
-  onGoToScene: (scene: { id: string; label: string; index: number }) => void;
+  onGoToScene: (scene: {
+    id: string;
+    label: string;
+    index: number;
+    ordinal: number;
+  }) => void;
 }
 
 export function GoToSceneDialog({
@@ -15,6 +20,7 @@ export function GoToSceneDialog({
   onGoToScene,
 }: GoToSceneDialogProps) {
   const [query, setQuery] = useState("");
+  const [highlight, setHighlight] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const scenes = useMemo(
     () => listScenes(fountainToDocument(source).blocks),
@@ -30,18 +36,37 @@ export function GoToSceneDialog({
   useEffect(() => {
     if (open) {
       setQuery("");
+      setHighlight(0);
       queueMicrotask(() => inputRef.current?.focus());
     }
   }, [open]);
 
   useEffect(() => {
+    setHighlight(0);
+  }, [query]);
+
+  useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setHighlight((h) => Math.min(h + 1, Math.max(filtered.length - 1, 0)));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setHighlight((h) => Math.max(h - 1, 0));
+      } else if (e.key === "Enter" && filtered[highlight]) {
+        e.preventDefault();
+        onGoToScene(filtered[highlight]);
+        onClose();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, onGoToScene, filtered, highlight]);
 
   if (!open) return null;
 
@@ -77,18 +102,21 @@ export function GoToSceneDialog({
               No scenes match.
             </li>
           ) : (
-            filtered.map((scene) => (
-              <li key={scene.id}>
+            filtered.map((scene, i) => (
+              <li key={`${scene.ordinal}-${scene.label}`}>
                 <button
                   type="button"
-                  className="flex w-full items-start gap-3 px-4 py-2.5 text-left text-sm transition hover:bg-charcoal-700/80"
+                  className={`flex w-full items-start gap-3 px-4 py-2.5 text-left text-sm transition hover:bg-charcoal-700/80 ${
+                    i === highlight ? "bg-charcoal-700/80" : ""
+                  }`}
+                  onMouseEnter={() => setHighlight(i)}
                   onClick={() => {
                     onGoToScene(scene);
                     onClose();
                   }}
                 >
                   <span className="mt-0.5 w-8 shrink-0 font-mono text-xs text-tungsten-500">
-                    {scene.index + 1}
+                    {scene.ordinal + 1}
                   </span>
                   <span className="font-mono text-paper-100">{scene.label}</span>
                 </button>
@@ -97,7 +125,7 @@ export function GoToSceneDialog({
           )}
         </ul>
         <p className="border-t border-charcoal-600 px-4 py-2 text-xs text-ink-muted">
-          Esc to close · {filtered.length} scene
+          ↑↓ Enter · Esc · {filtered.length} scene
           {filtered.length === 1 ? "" : "s"}
         </p>
       </div>

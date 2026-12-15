@@ -1,9 +1,10 @@
 import {
   documentToFountain,
   fountainToDocument,
+  type Block,
+  type ScreenplayDocument,
 } from "../editor/document";
-import { parseFountain } from "../fountain/adapter";
-import { renderPreviewHtml } from "../fountain/render";
+import { inlineToHtml } from "../fountain/render";
 import { serializeTitlePage } from "../fountain/titlePage";
 import type { TitlePageMeta } from "../fountain/types";
 
@@ -11,8 +12,15 @@ import type { TitlePageMeta } from "../fountain/types";
 export const PRINT_SCREENPLAY_CSS = `
   @page {
     size: Letter;
-    /* Top / right / bottom / left — bottom kept ≥1in so lines never kiss the edge */
     margin: 1in 1in 1.1in 1.5in;
+    @top-right {
+      content: counter(page) ".";
+      font-family: "Courier Prime", "Courier New", Courier, monospace;
+      font-size: 12pt;
+    }
+  }
+  @page :first {
+    @top-right { content: none; }
   }
   * { box-sizing: border-box; }
   body {
@@ -39,17 +47,6 @@ export const PRINT_SCREENPLAY_CSS = `
     min-height: 9in;
     padding-top: 2.5in;
   }
-  .slate-page-number {
-    position: running(pageNumber);
-    text-align: right;
-  }
-  /* Fallback page number for engines without running elements */
-  .slate-script-page .slate-page-number {
-    position: absolute;
-    top: -0.55in;
-    right: 0;
-  }
-  .slate-page-number::after { content: "."; }
   .slate-title-page { text-align: center; }
   .slate-title-page .title {
     font-weight: 700;
@@ -175,16 +172,209 @@ export const PRINT_SCREENPLAY_CSS = `
   }
 `;
 
-/** Build a print-ready HTML document sharing preview layout CSS. */
+function titlePageHasContent(meta: TitlePageMeta): boolean {
+  return Boolean(
+    meta.title ||
+      meta.credit ||
+      meta.author ||
+      meta.authors ||
+      meta.source ||
+      meta.draftDate ||
+      meta.date ||
+      meta.contact ||
+      meta.copyright ||
+      Object.keys(meta.fields ?? {}).length > 0,
+  );
+}
+
+function renderTitlePageHtml(meta: TitlePageMeta): string {
+  const parts: string[] = ['<div class="slate-title-page">'];
+  if (meta.title) {
+    parts.push(`<p class="title">${inlineToHtml(meta.title)}</p>`);
+  }
+  if (meta.credit) {
+    parts.push(`<p class="credit">${inlineToHtml(meta.credit)}</p>`);
+  }
+  if (meta.author || meta.authors) {
+    parts.push(
+      `<p class="author">${inlineToHtml(meta.author || meta.authors || "")}</p>`,
+    );
+  }
+  if (meta.source) {
+    parts.push(`<p class="source">${inlineToHtml(meta.source)}</p>`);
+  }
+  if (meta.draftDate || meta.date) {
+    parts.push(
+      `<p class="draft-date">${inlineToHtml(meta.draftDate || meta.date || "")}</p>`,
+    );
+  }
+  if (meta.contact) {
+    parts.push(`<p class="contact">${inlineToHtml(meta.contact)}</p>`);
+  }
+  if (meta.copyright) {
+    parts.push(`<p class="copyright">${inlineToHtml(meta.copyright)}</p>`);
+  }
+  parts.push("</div>");
+  return parts.join("");
+}
+
+function stripDualCaret(text: string): { text: string; dual: boolean } {
+  const dual = /\^\s*$/.test(text.trim());
+  return {
+    dual,
+    text: text.replace(/\^\s*$/, "").trim(),
+  };
+}
+
+/**
+ * Render print HTML from Slate's typed blocks — not fountain-js.
+ * fountain-js mis-parses tolerant scripts (e.g. no blank line after scene).
+ */
+export function blocksToScriptHtml(
+  blocks: Block[],
+  options: { includeNotes?: boolean } = {},
+): string {
+  const includeNotes = options.includeNotes ?? false;
+  const out: string[] = ['<div class="slate-script">'];
+  let i = 0;
+
+  while (i < blocks.length) {
+    const block = blocks[i];
+    if (block.type === "character") {
+      const { text: name, dual: startsDual } = stripDualCaret(block.text);
+      // Collect a dual pair when this cue or the next character cue is marked ^
+      let j = i + 1;
+      while (
+        j < blocks.length &&
+        (blocks[j].type === "parenthetical" || blocks[j].type === "dialogue")
+      ) {
+        j += 1;
+      }
+      const nextChar = blocks[j];
+      const nextDual =
+        nextChar?.type === "character" && stripDualCaret(nextChar.text).dual;
+
+      if (startsDual || nextDual) {
+        const left: string[] = [
+          `<p class="character">${inlineToHtml(name)}</p>`,
+        ];
+        let k = i + 1;
+        while (
+          k < blocks.length &&
+          (blocks[k].type === "parenthetical" || blocks[k].type === "dialogue")
+        ) {
+          const cls =
+            blocks[k].type === "parenthetical" ? "parenthetical" : "dialogue";
+          left.push(`<p class="${cls}">${inlineToHtml(blocks[k].text)}</p>`);
+          k += 1;
+        }
+        const right: string[] = [];
+        if (nextChar?.type === "character") {
+          const rightName = stripDualCaret(nextChar.text).text;
+          right.push(`<p class="character">${inlineToHtml(rightName)}</p>`);
+          k += 1;
+          while (
+            k < blocks.length &&
+            (blocks[k].type === "parenthetical" ||
+              blocks[k].type === "dialogue")
+          ) {
+            const cls =
+              blocks[k].type === "parenthetical" ? "parenthetical" : "dialogue";
+            right.push(
+              `<p class="${cls}">${inlineToHtml(blocks[k].text)}</p>`,
+            );
+            k += 1;
+          }
+        }
+        out.push(
+          `<div class="dual-dialogue"><div class="dual-left">${left.join("")}</div><div class="dual-right">${right.join("")}</div></div>`,
+        );
+        i = k;
+        continue;
+      }
+    }
+
+    switch (block.type) {
+      case "scene_heading":
+        out.push(
+          `<h3 class="scene-heading">${inlineToHtml(block.text)}</h3>`,
+        );
+        break;
+      case "action":
+        out.push(`<p class="action">${inlineToHtml(block.text)}</p>`);
+        break;
+      case "character": {
+        const { text } = stripDualCaret(block.text);
+        out.push(`<p class="character">${inlineToHtml(text)}</p>`);
+        break;
+      }
+      case "dialogue":
+        out.push(`<p class="dialogue">${inlineToHtml(block.text)}</p>`);
+        break;
+      case "parenthetical":
+        out.push(`<p class="parenthetical">${inlineToHtml(block.text)}</p>`);
+        break;
+      case "transition":
+        out.push(`<p class="transition">${inlineToHtml(block.text)}</p>`);
+        break;
+      case "centered":
+        out.push(`<p class="centered">${inlineToHtml(block.text)}</p>`);
+        break;
+      case "note":
+        if (includeNotes) {
+          out.push(
+            `<p class="note" data-pdf-omit="true">[[${inlineToHtml(block.text)}]]</p>`,
+          );
+        }
+        break;
+      case "page_break":
+        out.push('<hr class="page-break" />');
+        break;
+      case "section":
+        out.push(`<p class="section">${inlineToHtml(block.text)}</p>`);
+        break;
+      case "synopsis":
+        out.push(`<p class="synopsis">${inlineToHtml(block.text)}</p>`);
+        break;
+      default:
+        out.push(`<p class="action">${inlineToHtml(block.text)}</p>`);
+    }
+    i += 1;
+  }
+
+  out.push("</div>");
+  return out.join("");
+}
+
+function documentToPrintParts(
+  doc: ScreenplayDocument,
+  options: { includeNotes?: boolean } = {},
+): { titlePageHtml: string | null; scriptHtml: string } {
+  return {
+    titlePageHtml: titlePageHasContent(doc.titlePage)
+      ? renderTitlePageHtml(doc.titlePage)
+      : null,
+    scriptHtml: blocksToScriptHtml(doc.blocks, options),
+  };
+}
+
+/** Build a print-ready HTML document from Slate's typed screenplay document. */
 export function buildPrintHtml(
   source: string,
   options: { includeNotes?: boolean } = {},
 ): string {
   const doc = fountainToDocument(source);
-  const fountainParsed = parseFountain(documentToFountain(doc));
-  const { titlePageHtml, scriptHtml } = renderPreviewHtml(fountainParsed, {
-    includeNotes: options.includeNotes ?? false,
-  });
+  return buildPrintHtmlFromDocument(doc, options);
+}
+
+export function buildPrintHtmlFromDocument(
+  doc: ScreenplayDocument,
+  options: { includeNotes?: boolean } = {},
+): string {
+  const { titlePageHtml, scriptHtml } = documentToPrintParts(doc, options);
+  const titleSection = titlePageHtml
+    ? `<section class="slate-page slate-page--title">${titlePageHtml}</section>`
+    : "";
 
   return `<!doctype html>
 <html lang="en">
@@ -196,11 +386,8 @@ ${PRINT_SCREENPLAY_CSS}
 </style>
 </head>
 <body>
-  <section class="slate-page slate-page--title">
-    ${titlePageHtml}
-  </section>
+  ${titleSection}
   <section class="slate-page slate-script-page">
-    <div class="slate-page-number">2</div>
     ${scriptHtml}
   </section>
 </body>
@@ -211,9 +398,14 @@ function escapeAttr(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
 
+let printInFlight = false;
+
 export function printScreenplay(source: string) {
+  if (printInFlight) return;
+  printInFlight = true;
   const html = buildPrintHtml(source, { includeNotes: false });
   const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
   frame.style.position = "fixed";
   frame.style.right = "0";
   frame.style.bottom = "0";
@@ -224,24 +416,32 @@ export function printScreenplay(source: string) {
   const doc = frame.contentDocument;
   if (!doc) {
     document.body.removeChild(frame);
+    printInFlight = false;
     return;
   }
   doc.open();
   doc.write(html);
   doc.close();
+
+  let printed = false;
   const doPrint = () => {
+    if (printed) return;
+    printed = true;
     try {
       frame.contentWindow?.focus();
       frame.contentWindow?.print();
     } catch {
       /* ignore */
     }
-    setTimeout(() => {
+    window.setTimeout(() => {
       if (frame.parentNode) document.body.removeChild(frame);
+      printInFlight = false;
     }, 1000);
   };
+
   frame.onload = doPrint;
-  setTimeout(doPrint, 300);
+  // Fallback if onload already fired for about:blank / sync write
+  window.setTimeout(doPrint, 300);
 }
 
 export function mergeTitlePageIntoSource(

@@ -10,7 +10,7 @@ interface TabBarProps {
 
 export function TabBar({ tabs, activeId, onSelect, onClose, onNew }: TabBarProps) {
   return (
-    <div className="slate-chrome flex items-center gap-1 overflow-x-auto border-b border-charcoal-600/60 bg-charcoal-900/90 px-2 py-1">
+    <div className="slate-chrome flex shrink-0 items-center gap-1 overflow-x-auto border-b border-charcoal-600/60 bg-charcoal-900/90 px-2 py-1">
       {tabs.map((tab) => (
         <div
           key={tab.id}

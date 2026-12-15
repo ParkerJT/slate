@@ -49,8 +49,11 @@ html.theme-light body {
   color: #2a2621;
 }
 
-html.theme-light .text-paper-50,
-html.theme-light .text-paper-100 {
+/* Page / empty-state copy in light mode — not chrome */
+html.theme-light .slate-page-surface .text-paper-50,
+html.theme-light .slate-page-surface .text-paper-100,
+html.theme-light main > .flex.h-full .text-paper-50,
+html.theme-light main > .flex.h-full .text-paper-100 {
   color: #1f1c18;
 }
 
@@ -60,6 +63,26 @@ html.theme-light .text-ink-muted {
 
 html.theme-light .text-ink-soft {
   color: #3d3830;
+}
+
+/* Keep app chrome readable on light system theme: dark bars stay light text */
+html.theme-light .slate-chrome,
+html.theme-light .slate-chrome .text-paper-50,
+html.theme-light .slate-chrome .text-paper-100 {
+  color: #efe8da;
+}
+
+html.theme-light .slate-chrome .text-ink-soft {
+  color: #cfc5b6;
+}
+
+html.theme-light .slate-chrome .text-ink-muted {
+  color: #9a9083;
+}
+
+html.theme-light .slate-chrome {
+  background-color: rgba(22, 20, 18, 0.92);
+  border-color: rgba(61, 56, 48, 0.7);
 }
 
 * {
