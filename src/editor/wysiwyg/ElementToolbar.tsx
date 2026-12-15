@@ -43,6 +43,8 @@ interface ElementToolbarProps {
   onToggleShelf?: () => void;
   typewriter?: boolean;
   onToggleTypewriter?: () => void;
+  colorsOn?: boolean;
+  onOpenColors?: () => void;
   showRaw: boolean;
   onToggleRaw: () => void;
   moreOpen: boolean;
@@ -76,6 +78,8 @@ export function ElementToolbar({
   onToggleShelf,
   typewriter,
   onToggleTypewriter,
+  colorsOn,
+  onOpenColors,
   showRaw,
   onToggleRaw,
   moreOpen,
@@ -256,6 +260,20 @@ export function ElementToolbar({
           }
         >
           Typewriter
+        </button>
+      ) : null}
+      {onOpenColors ? (
+        <button
+          type="button"
+          onClick={onOpenColors}
+          title="Character highlight colors (editor only)"
+          className={
+            colorsOn
+              ? "rounded-md bg-tungsten-500/20 px-2.5 py-1 text-xs font-medium text-tungsten-400"
+              : "rounded-md px-2.5 py-1 text-xs text-ink-muted transition hover:bg-charcoal-700 hover:text-paper-50"
+          }
+        >
+          Colors
         </button>
       ) : null}
       <button

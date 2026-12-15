@@ -26,6 +26,15 @@ import { SceneNavigator } from "./SceneNavigator";
 import { DialogueTuner } from "./DialogueTuner";
 import { SmartRenameDialog } from "./SmartRenameDialog";
 import { CutShelfPanel } from "../../shelf/CutShelfPanel";
+import { CharacterColorsPanel } from "./CharacterColorsPanel";
+import {
+  colorForCharacter,
+  ensureColorsForScript,
+  loadCharacterColors,
+  loadColorsEnabled,
+  saveColorsEnabled,
+  type CharacterColorMap,
+} from "../characterColors";
 import { FountainEditor, openFindPanel } from "../FountainEditor";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 
@@ -60,6 +69,11 @@ export function WysiwygEditor({
   const [renameOpen, setRenameOpen] = useState(false);
   const [shelfOpen, setShelfOpen] = useState(false);
   const [typewriter, setTypewriter] = useState(false);
+  const [colorsOpen, setColorsOpen] = useState(false);
+  const [colorsEnabled, setColorsEnabled] = useState(() => loadColorsEnabled());
+  const [characterColors, setCharacterColors] = useState<CharacterColorMap>(
+    () => loadCharacterColors(),
+  );
   const [selectionText, setSelectionText] = useState("");
   const initial = useMemo(() => fountainToDocument(source), []);
   const [titlePage, setTitlePage] = useState<TitlePageMeta>(initial.titlePage);
@@ -332,6 +346,11 @@ export function WysiwygEditor({
 
   const pages = useMemo(() => paginateBlocks(blocks), [blocks]);
 
+  useEffect(() => {
+    if (!colorsEnabled) return;
+    setCharacterColors((prev) => ensureColorsForScript(blocks, prev));
+  }, [blocks, colorsEnabled]);
+
   const toolbar = (
     <ElementToolbar
       activeType={activeType}
@@ -351,6 +370,8 @@ export function WysiwygEditor({
       onToggleShelf={() => setShelfOpen((v) => !v)}
       typewriter={typewriter}
       onToggleTypewriter={() => setTypewriter((v) => !v)}
+      colorsOn={colorsEnabled}
+      onOpenColors={() => setColorsOpen(true)}
       showRaw={showRaw}
       onToggleRaw={() => setShowRaw((v) => !v)}
       moreOpen={moreOpen}
@@ -407,6 +428,18 @@ export function WysiwygEditor({
           blocks={blocks}
           onClose={() => setRenameOpen(false)}
           onApply={(next) => commit(next)}
+        />
+        <CharacterColorsPanel
+          open={colorsOpen}
+          onClose={() => setColorsOpen(false)}
+          blocks={blocks}
+          enabled={colorsEnabled}
+          onEnabledChange={(enabled) => {
+            saveColorsEnabled(enabled);
+            setColorsEnabled(enabled);
+          }}
+          colors={characterColors}
+          onColorsChange={setCharacterColors}
         />
       </div>
     );
@@ -497,6 +530,11 @@ export function WysiwygEditor({
                       key={block.id}
                       block={block}
                       active={activeBlockId === block.id}
+                      accentColor={
+                        colorsEnabled && block.type === "character"
+                          ? colorForCharacter(block.text, characterColors)
+                          : undefined
+                      }
                       inputRef={(el) => {
                         if (el) blockRefs.current.set(block.id, el);
                         else blockRefs.current.delete(block.id);
@@ -550,6 +588,18 @@ export function WysiwygEditor({
         onClose={() => setRenameOpen(false)}
         onApply={(next) => commit(next)}
       />
+      <CharacterColorsPanel
+        open={colorsOpen}
+        onClose={() => setColorsOpen(false)}
+        blocks={blocks}
+        enabled={colorsEnabled}
+        onEnabledChange={(enabled) => {
+          saveColorsEnabled(enabled);
+          setColorsEnabled(enabled);
+        }}
+        colors={characterColors}
+        onColorsChange={setCharacterColors}
+      />
     </div>
   );
 }
@@ -557,6 +607,7 @@ export function WysiwygEditor({
 function BlockEditor({
   block,
   active,
+  accentColor,
   inputRef,
   onFocus,
   onInput,
@@ -564,6 +615,7 @@ function BlockEditor({
 }: {
   block: Block;
   active: boolean;
+  accentColor?: string;
   inputRef: (el: HTMLDivElement | null) => void;
   onFocus: () => void;
   onInput: (text: string) => void;
@@ -588,6 +640,15 @@ function BlockEditor({
     <div
       ref={refCb}
       className={className}
+      style={
+        accentColor
+          ? {
+              color: accentColor,
+              boxShadow: `inset 3px 0 0 ${accentColor}`,
+              paddingLeft: "0.35em",
+            }
+          : undefined
+      }
       contentEditable
       suppressContentEditableWarning
       role="textbox"
