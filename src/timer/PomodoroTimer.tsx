@@ -39,7 +39,7 @@ export function PomodoroTimer({ compact }: PomodoroTimerProps) {
   useEffect(() => {
     const onMenu = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
-      if (id === "focus_timer") setRunning((r) => !r);
+      if (id === "timer_toggle" || id === "focus_timer") setRunning((r) => !r);
     };
     window.addEventListener("slate:menu", onMenu);
     return () => window.removeEventListener("slate:menu", onMenu);

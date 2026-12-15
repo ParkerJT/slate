@@ -20,6 +20,7 @@ import {
   formatTextForType,
 } from "./smartEnter";
 import { ElementToolbar } from "./ElementToolbar";
+import { ElementsHelpPanel } from "./ElementsHelpPanel";
 import { FountainEditor, openFindPanel } from "../FountainEditor";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 
@@ -45,6 +46,8 @@ export function WysiwygEditor({
   const [showRaw, setShowRaw] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [replaceQuery, setReplaceQuery] = useState("");
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const initial = useMemo(() => fountainToDocument(source), []);
   const [titlePage, setTitlePage] = useState<TitlePageMeta>(initial.titlePage);
   const [blocks, setBlocks] = useState<Block[]>(initial.blocks);
@@ -117,6 +120,24 @@ export function WysiwygEditor({
     commit(next, activeBlockId);
   };
 
+  const toggleDualOnActive = () => {
+    if (!activeBlockId) return;
+    const block = blocks.find((b) => b.id === activeBlockId);
+    if (!block) return;
+    let text = block.text.trim();
+    let type = block.type;
+    if (type !== "character") {
+      type = "character";
+      text = formatTextForType(text, "character");
+    }
+    const base = text.replace(/\^/g, "").trim();
+    const nextText = text.includes("^") ? base : `${base}^`;
+    const next = blocks.map((b) =>
+      b.id === activeBlockId ? { ...b, type, text: nextText } : b,
+    );
+    commit(next, activeBlockId);
+  };
+
   const onBlockKeyDown = (
     e: ReactKeyboardEvent<HTMLDivElement>,
     index: number,
@@ -185,13 +206,24 @@ export function WysiwygEditor({
   };
 
   useEffect(() => {
-    if (!findOpen) return;
+    if (!findOpen && !helpOpen && !moreOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onFindOpenChange?.(false);
+      if (e.key === "Escape") {
+        onFindOpenChange?.(false);
+        setHelpOpen(false);
+        setMoreOpen(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [findOpen, onFindOpenChange]);
+  }, [findOpen, helpOpen, moreOpen, onFindOpenChange]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onClick = () => setMoreOpen(false);
+    window.addEventListener("click", onClick);
+    return () => window.removeEventListener("click", onClick);
+  }, [moreOpen]);
 
   const runFind = () => {
     if (!findQuery) return;
@@ -219,17 +251,27 @@ export function WysiwygEditor({
 
   const pages = useMemo(() => paginateBlocks(blocks), [blocks]);
 
+  const toolbar = (
+    <ElementToolbar
+      activeType={activeType}
+      onSetType={setBlockType}
+      onToggleDual={toggleDualOnActive}
+      onFind={() =>
+        showRaw ? openFindPanel(rawRef) : onFindOpenChange?.(true)
+      }
+      onGoToScene={onRequestGoToScene}
+      onOpenHelp={() => setHelpOpen(true)}
+      showRaw={showRaw}
+      onToggleRaw={() => setShowRaw((v) => !v)}
+      moreOpen={moreOpen}
+      onMoreOpenChange={setMoreOpen}
+    />
+  );
+
   if (showRaw) {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <ElementToolbar
-          activeType={activeType}
-          onSetType={setBlockType}
-          onFind={() => openFindPanel(rawRef)}
-          onGoToScene={onRequestGoToScene}
-          showRaw={showRaw}
-          onToggleRaw={() => setShowRaw(false)}
-        />
+        {toolbar}
         <div className="min-h-0 flex-1">
           <FountainEditor
             value={source}
@@ -240,20 +282,14 @@ export function WysiwygEditor({
             editorRef={rawRef}
           />
         </div>
+        <ElementsHelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
       </div>
     );
   }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ElementToolbar
-        activeType={activeType}
-        onSetType={setBlockType}
-        onFind={() => onFindOpenChange?.(true)}
-        onGoToScene={onRequestGoToScene}
-        showRaw={showRaw}
-        onToggleRaw={() => setShowRaw(true)}
-      />
+      {toolbar}
       {findOpen ? (
         <div className="slate-chrome flex flex-wrap items-center gap-2 border-b border-charcoal-600/60 bg-charcoal-800 px-3 py-2">
           <input
@@ -341,6 +377,7 @@ export function WysiwygEditor({
           ))}
         </div>
       </div>
+      <ElementsHelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 }
@@ -410,30 +447,65 @@ function placeCaretAtEnd(el: HTMLElement) {
   sel?.addRange(range);
 }
 
+function blockLineCost(block: Block): number {
+  if (block.type === "scene_heading") return 3;
+  if (block.type === "page_break") return 0;
+  return Math.max(1, Math.ceil(block.text.length / 60));
+}
+
+/** Keep character cues with following dialogue/parenthetical; scene headings with next beat. */
+function keepWithNextCost(blocks: Block[], index: number): number {
+  const block = blocks[index];
+  let cost = blockLineCost(block);
+  if (block.type === "character" || block.type === "scene_heading") {
+    let i = index + 1;
+    while (i < blocks.length) {
+      const next = blocks[i];
+      if (
+        block.type === "character" &&
+        (next.type === "parenthetical" || next.type === "dialogue")
+      ) {
+        cost += blockLineCost(next);
+        if (next.type === "dialogue") break;
+        i += 1;
+        continue;
+      }
+      if (block.type === "scene_heading" && i === index + 1) {
+        cost += blockLineCost(next);
+      }
+      break;
+    }
+  }
+  return cost;
+}
+
 function paginateBlocks(
   blocks: Block[],
 ): { block: Block; index: number }[][] {
   const pages: { block: Block; index: number }[][] = [[]];
   let approx = 0;
-  const LINES_PER_PAGE = 55;
+  const LINES_PER_PAGE = 54;
 
-  blocks.forEach((block, index) => {
+  for (let index = 0; index < blocks.length; index++) {
+    const block = blocks[index];
     if (block.type === "page_break" && pages[pages.length - 1].length > 0) {
       pages.push([]);
       approx = 0;
-      return;
+      continue;
     }
-    const cost =
-      block.type === "scene_heading"
-        ? 3
-        : Math.max(1, Math.ceil(block.text.length / 60));
-    if (approx + cost > LINES_PER_PAGE && pages[pages.length - 1].length > 0) {
+
+    const groupCost = keepWithNextCost(blocks, index);
+    if (
+      approx + groupCost > LINES_PER_PAGE &&
+      pages[pages.length - 1].length > 0
+    ) {
       pages.push([]);
       approx = 0;
     }
+
     pages[pages.length - 1].push({ block, index });
-    approx += cost;
-  });
+    approx += blockLineCost(block);
+  }
 
   return pages;
 }

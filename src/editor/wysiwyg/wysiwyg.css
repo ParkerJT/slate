@@ -77,6 +77,25 @@
   margin: 1.5em 0;
 }
 
+.slate-block--section {
+  font-weight: 700;
+  color: #6b5e4a;
+  margin-top: 1.5em;
+}
+
+.slate-block--synopsis {
+  font-style: italic;
+  color: #6b5e4a;
+}
+
+/* Keep character cues with following dialogue while editing tall pages */
+.slate-block--character,
+.slate-block--scene_heading,
+.slate-block--parenthetical {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
 .slate-block:empty::before {
   color: #b0a89a;
   font-style: italic;
@@ -101,4 +120,19 @@
 }
 .slate-block--transition:empty::before {
   content: "CUT TO:";
+}
+.slate-block--centered:empty::before {
+  content: "THE END";
+}
+.slate-block--note:empty::before {
+  content: "note";
+}
+.slate-block--section:empty::before {
+  content: "# Act / section";
+}
+.slate-block--synopsis:empty::before {
+  content: "= Scene synopsis";
+}
+.slate-block--page_break:empty::before {
+  content: "=== page break";
 }
