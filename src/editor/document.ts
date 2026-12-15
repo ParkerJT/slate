@@ -137,12 +137,17 @@ export function documentToFountain(doc: ScreenplayDocument): string {
     const line = blockToFountain(block);
     const prev = doc.blocks[i - 1];
 
-    // Blank line before scene headings / transitions / after dialogue blocks
+    // Blank line before structural / spaced elements (Fountain + fountain-js need
+    // blank lines around # sections and = synopses so they don't glue to scenes)
     if (
       prev &&
       (block.type === "scene_heading" ||
         block.type === "transition" ||
         block.type === "page_break" ||
+        block.type === "section" ||
+        block.type === "synopsis" ||
+        prev.type === "section" ||
+        prev.type === "synopsis" ||
         (block.type === "action" &&
           (prev.type === "dialogue" ||
             prev.type === "character" ||
@@ -150,7 +155,7 @@ export function documentToFountain(doc: ScreenplayDocument): string {
             prev.type === "transition")) ||
         (block.type === "character" &&
           prev.type !== "action" &&
-          prev.type !== "blank" as never))
+          prev.type !== ("blank" as never)))
     ) {
       if (body.length && body[body.length - 1] !== "") body.push("");
     }
