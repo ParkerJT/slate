@@ -41,6 +41,8 @@ interface ElementToolbarProps {
   onOpenRename?: () => void;
   showShelf?: boolean;
   onToggleShelf?: () => void;
+  typewriter?: boolean;
+  onToggleTypewriter?: () => void;
   showRaw: boolean;
   onToggleRaw: () => void;
   moreOpen: boolean;
@@ -72,6 +74,8 @@ export function ElementToolbar({
   onOpenRename,
   showShelf,
   onToggleShelf,
+  typewriter,
+  onToggleTypewriter,
   showRaw,
   onToggleRaw,
   moreOpen,
@@ -238,6 +242,20 @@ export function ElementToolbar({
           }
         >
           Shelf
+        </button>
+      ) : null}
+      {onToggleTypewriter ? (
+        <button
+          type="button"
+          onClick={onToggleTypewriter}
+          title="Typewriter — keep the active line at eye level"
+          className={
+            typewriter
+              ? "rounded-md bg-tungsten-500/20 px-2.5 py-1 text-xs font-medium text-tungsten-400"
+              : "rounded-md px-2.5 py-1 text-xs text-ink-muted transition hover:bg-charcoal-700 hover:text-paper-50"
+          }
+        >
+          Typewriter
         </button>
       ) : null}
       <button
