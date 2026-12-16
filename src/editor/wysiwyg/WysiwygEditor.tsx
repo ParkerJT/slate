@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 import {
   createBlock,
@@ -15,6 +16,7 @@ import {
 } from "../document";
 import { reorderOutline } from "../outline";
 import type { TitlePageMeta } from "../../fountain/types";
+import { paginateBlocksForEditor } from "../../export/pagination";
 import {
   applySmartEnter,
   cycleBlockType,
@@ -27,6 +29,7 @@ import { DialogueTuner } from "./DialogueTuner";
 import { SmartRenameDialog } from "./SmartRenameDialog";
 import { CutShelfPanel } from "../../shelf/CutShelfPanel";
 import { CharacterColorsPanel } from "./CharacterColorsPanel";
+import { FeatureRail, type FeatureId } from "./FeatureRail";
 import {
   colorForCharacter,
   ensureColorsForScript,
@@ -41,30 +44,52 @@ import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 interface WysiwygEditorProps {
   source: string;
   onChange: (source: string) => void;
-  onRequestGoToScene: () => void;
   findOpen?: boolean;
   onFindOpenChange?: (open: boolean) => void;
   activeBlockId?: string | null;
   onActiveBlockIdChange?: (id: string | null) => void;
   documentTitle?: string;
+  /** External menu: open Scenes panel */
+  openScenesRequest?: number;
+  onUndoRedoReady?: (api: { undo: () => void; redo: () => void }) => void;
+}
+
+interface HistoryEntry {
+  blocks: Block[];
+  titlePage: TitlePageMeta;
+}
+
+function editableText(el: HTMLElement | null | undefined, fallback: string) {
+  const raw = el?.innerText ?? fallback;
+  return raw.replace(/\u00a0/g, " ").replace(/\n/g, "").trimEnd();
+}
+
+function isEmptyEditable(
+  el: HTMLElement | null | undefined,
+  fallback: string,
+) {
+  const raw = el?.innerText ?? fallback;
+  return raw.replace(/\u00a0/g, " ").replace(/\n/g, "").trim() === "";
 }
 
 export function WysiwygEditor({
   source,
   onChange,
-  onRequestGoToScene,
   findOpen = false,
   onFindOpenChange,
   activeBlockId,
   onActiveBlockIdChange,
   documentTitle,
+  openScenesRequest = 0,
+  onUndoRedoReady,
 }: WysiwygEditorProps) {
   const [showRaw, setShowRaw] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [replaceQuery, setReplaceQuery] = useState("");
   const [helpOpen, setHelpOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [outlineOpen, setOutlineOpen] = useState(true);
+  const [railExpanded, setRailExpanded] = useState(false);
+  const [scenesOpen, setScenesOpen] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [shelfOpen, setShelfOpen] = useState(false);
@@ -75,6 +100,7 @@ export function WysiwygEditor({
     () => loadCharacterColors(),
   );
   const [selectionText, setSelectionText] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const initial = useMemo(() => fountainToDocument(source), []);
   const [titlePage, setTitlePage] = useState<TitlePageMeta>(initial.titlePage);
   const [blocks, setBlocks] = useState<Block[]>(initial.blocks);
@@ -85,6 +111,21 @@ export function WysiwygEditor({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const typewriterRef = useRef(typewriter);
   typewriterRef.current = typewriter;
+
+  const historyRef = useRef<HistoryEntry[]>([
+    { blocks: initial.blocks, titlePage: initial.titlePage },
+  ]);
+  const historyIndexRef = useRef(0);
+  const applyingHistory = useRef(false);
+  const dragSelectRef = useRef<{
+    anchorId: string | null;
+    dragging: boolean;
+  }>({ anchorId: null, dragging: false });
+  const typingHistoryTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (openScenesRequest > 0) setScenesOpen(true);
+  }, [openScenesRequest]);
 
   // External source changes (sample open, raw edit) → re-parse once
   useEffect(() => {
@@ -98,6 +139,10 @@ export function WysiwygEditor({
     const doc = fountainToDocument(source);
     setTitlePage(doc.titlePage);
     setBlocks(doc.blocks);
+    if (!applyingHistory.current) {
+      historyRef.current = [{ blocks: doc.blocks, titlePage: doc.titlePage }];
+      historyIndexRef.current = 0;
+    }
   }, [source]);
 
   const emit = useCallback(
@@ -113,10 +158,32 @@ export function WysiwygEditor({
     [onChange, titlePage],
   );
 
+  const pushHistory = useCallback(
+    (nextBlocks: Block[], nextTitle: TitlePageMeta) => {
+      if (applyingHistory.current) return;
+      const stack = historyRef.current.slice(0, historyIndexRef.current + 1);
+      const last = stack[stack.length - 1];
+      if (
+        last &&
+        last.blocks === nextBlocks &&
+        last.titlePage === nextTitle
+      ) {
+        return;
+      }
+      stack.push({ blocks: nextBlocks, titlePage: nextTitle });
+      if (stack.length > 100) stack.shift();
+      historyRef.current = stack;
+      historyIndexRef.current = stack.length - 1;
+    },
+    [],
+  );
+
   const commit = useCallback(
     (nextBlocks: Block[], focusId?: string) => {
       setBlocks(nextBlocks);
+      pushHistory(nextBlocks, titlePage);
       emit(nextBlocks);
+      setSelectedIds(new Set());
       if (focusId) {
         onActiveBlockIdChange?.(focusId);
         queueMicrotask(() => {
@@ -132,8 +199,37 @@ export function WysiwygEditor({
         });
       }
     },
-    [emit, onActiveBlockIdChange],
+    [emit, onActiveBlockIdChange, pushHistory, titlePage],
   );
+
+  const applyHistory = useCallback(
+    (entry: HistoryEntry) => {
+      applyingHistory.current = true;
+      setBlocks(entry.blocks);
+      setTitlePage(entry.titlePage);
+      emit(entry.blocks, entry.titlePage);
+      queueMicrotask(() => {
+        applyingHistory.current = false;
+      });
+    },
+    [emit],
+  );
+
+  const undo = useCallback(() => {
+    if (historyIndexRef.current <= 0) return;
+    historyIndexRef.current -= 1;
+    applyHistory(historyRef.current[historyIndexRef.current]);
+  }, [applyHistory]);
+
+  const redo = useCallback(() => {
+    if (historyIndexRef.current >= historyRef.current.length - 1) return;
+    historyIndexRef.current += 1;
+    applyHistory(historyRef.current[historyIndexRef.current]);
+  }, [applyHistory]);
+
+  useEffect(() => {
+    onUndoRedoReady?.({ undo, redo });
+  }, [onUndoRedoReady, undo, redo]);
 
   const activeType = useMemo(() => {
     if (!activeBlockId) return null;
@@ -182,6 +278,7 @@ export function WysiwygEditor({
 
   const jumpToBlock = (blockId: string) => {
     onActiveBlockIdChange?.(blockId);
+    setSelectedIds(new Set([blockId]));
     queueMicrotask(() => {
       const el = blockRefs.current.get(blockId);
       if (typewriterRef.current) {
@@ -208,18 +305,55 @@ export function WysiwygEditor({
     queueMicrotask(() => jumpToBlock(dragId));
   };
 
+  const selectRange = (fromId: string, toId: string) => {
+    const a = blocks.findIndex((b) => b.id === fromId);
+    const b = blocks.findIndex((b) => b.id === toId);
+    if (a < 0 || b < 0) return;
+    const [lo, hi] = a < b ? [a, b] : [b, a];
+    const next = new Set<string>();
+    for (let i = lo; i <= hi; i++) next.add(blocks[i].id);
+    setSelectedIds(next);
+  };
+
+  const deleteSelected = () => {
+    if (selectedIds.size === 0) return;
+    if (blocks.length <= 1 && selectedIds.size >= blocks.length) return;
+    const next = blocks.filter((b) => !selectedIds.has(b.id));
+    if (next.length === 0) {
+      commit([createBlock("action", "")]);
+      return;
+    }
+    const focus =
+      next[Math.max(0, blocks.findIndex((b) => selectedIds.has(b.id)) - 1)]
+        ?.id ?? next[0].id;
+    commit(next, focus);
+  };
+
   const onBlockKeyDown = (
     e: ReactKeyboardEvent<HTMLDivElement>,
     index: number,
   ) => {
     const block = blocks[index];
+    const mod = e.metaKey || e.ctrlKey;
+
+    if (mod && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "y") {
+      e.preventDefault();
+      redo();
+      return;
+    }
 
     if (e.key === "Tab") {
       e.preventDefault();
       const direction = e.shiftKey ? -1 : 1;
       const type = cycleBlockType(block.type, direction);
       const el = blockRefs.current.get(block.id);
-      const text = el?.innerText.replace(/\n/g, "") ?? block.text;
+      const text = editableText(el, block.text);
       const next = blocks.map((b, i) =>
         i === index
           ? { ...b, type, text: formatTextForType(text, type) }
@@ -232,7 +366,7 @@ export function WysiwygEditor({
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       const el = blockRefs.current.get(block.id);
-      const text = el?.innerText.replace(/\n/g, "") ?? block.text;
+      const text = editableText(el, block.text);
       const flushed = blocks.map((b, i) =>
         i === index ? { ...b, text } : b,
       );
@@ -241,10 +375,18 @@ export function WysiwygEditor({
       return;
     }
 
+    if (
+      (e.key === "Backspace" || e.key === "Delete") &&
+      selectedIds.size > 1
+    ) {
+      e.preventDefault();
+      deleteSelected();
+      return;
+    }
+
     if (e.key === "Backspace") {
       const el = blockRefs.current.get(block.id);
-      const text = el?.innerText ?? block.text;
-      if (!text && blocks.length > 1) {
+      if (isEmptyEditable(el, block.text) && blocks.length > 1) {
         e.preventDefault();
         const next = blocks.filter((_, i) => i !== index);
         const focus = next[Math.max(0, index - 1)]?.id;
@@ -252,7 +394,6 @@ export function WysiwygEditor({
       }
     }
 
-    const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key >= "1" && e.key <= "6") {
       e.preventDefault();
       const types: BlockType[] = [
@@ -265,7 +406,7 @@ export function WysiwygEditor({
       ];
       const type = types[Number(e.key) - 1];
       const el = blockRefs.current.get(block.id);
-      const text = el?.innerText.replace(/\n/g, "") ?? block.text;
+      const text = editableText(el, block.text);
       const next = blocks.map((b, i) =>
         i === index
           ? { ...b, type, text: formatTextForType(text, type) }
@@ -274,6 +415,26 @@ export function WysiwygEditor({
       commit(next, block.id);
     }
   };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const key = e.key.toLowerCase();
+      if (key === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if (key === "y") {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo, redo]);
 
   useEffect(() => {
     if (!findOpen && !helpOpen && !moreOpen) return;
@@ -344,36 +505,86 @@ export function WysiwygEditor({
     commit(next);
   };
 
-  const pages = useMemo(() => paginateBlocks(blocks), [blocks]);
+  const pages = useMemo(() => paginateBlocksForEditor(blocks), [blocks]);
 
   useEffect(() => {
     if (!colorsEnabled) return;
     setCharacterColors((prev) => ensureColorsForScript(blocks, prev));
   }, [blocks, colorsEnabled]);
 
+  const onFeatureSelect = (id: FeatureId) => {
+    switch (id) {
+      case "scenes":
+        setScenesOpen((v) => !v);
+        break;
+      case "find":
+        if (showRaw) openFindPanel(rawRef);
+        else onFindOpenChange?.(true);
+        break;
+      case "tuner":
+        setTunerOpen((v) => !v);
+        break;
+      case "rename":
+        setRenameOpen(true);
+        break;
+      case "shelf":
+        setShelfOpen((v) => !v);
+        break;
+      case "typewriter":
+        setTypewriter((v) => !v);
+        break;
+      case "colors":
+        setColorsOpen(true);
+        break;
+      case "raw":
+        setShowRaw((v) => !v);
+        break;
+      case "help":
+        setHelpOpen(true);
+        break;
+    }
+  };
+
+  const onBlockMouseDown = (
+    e: ReactMouseEvent<HTMLDivElement>,
+    blockId: string,
+  ) => {
+    if (e.shiftKey && activeBlockId) {
+      e.preventDefault();
+      selectRange(activeBlockId, blockId);
+      onActiveBlockIdChange?.(blockId);
+      return;
+    }
+    if (e.button !== 0) return;
+    dragSelectRef.current = {
+      anchorId: blockId,
+      dragging: true,
+    };
+    if (!e.metaKey && !e.ctrlKey) {
+      setSelectedIds(new Set([blockId]));
+    }
+  };
+
+  const onBlockMouseEnter = (blockId: string) => {
+    const anchor = dragSelectRef.current.anchorId;
+    if (!anchor || !dragSelectRef.current.dragging) return;
+    selectRange(anchor, blockId);
+  };
+
+  useEffect(() => {
+    const up = () => {
+      dragSelectRef.current.dragging = false;
+    };
+    window.addEventListener("mouseup", up);
+    return () => window.removeEventListener("mouseup", up);
+  }, []);
+
   const toolbar = (
     <ElementToolbar
       activeType={activeType}
       onSetType={setBlockType}
       onToggleDual={toggleDualOnActive}
-      onFind={() =>
-        showRaw ? openFindPanel(rawRef) : onFindOpenChange?.(true)
-      }
-      onGoToScene={onRequestGoToScene}
       onOpenHelp={() => setHelpOpen(true)}
-      showOutline={outlineOpen}
-      onToggleOutline={() => setOutlineOpen((v) => !v)}
-      showTuner={tunerOpen}
-      onToggleTuner={() => setTunerOpen((v) => !v)}
-      onOpenRename={() => setRenameOpen(true)}
-      showShelf={shelfOpen}
-      onToggleShelf={() => setShelfOpen((v) => !v)}
-      typewriter={typewriter}
-      onToggleTypewriter={() => setTypewriter((v) => !v)}
-      colorsOn={colorsEnabled}
-      onOpenColors={() => setColorsOpen(true)}
-      showRaw={showRaw}
-      onToggleRaw={() => setShowRaw((v) => !v)}
       moreOpen={moreOpen}
       onMoreOpenChange={setMoreOpen}
     />
@@ -389,20 +600,41 @@ export function WysiwygEditor({
     />
   );
 
+  const rail = (
+    <FeatureRail
+      expanded={railExpanded}
+      onExpandedChange={setRailExpanded}
+      active={{
+        scenes: scenesOpen,
+        find: findOpen,
+        tuner: tunerOpen,
+        shelf: shelfOpen,
+        typewriter,
+        colors: colorsEnabled,
+        raw: showRaw,
+        help: helpOpen,
+      }}
+      onSelect={onFeatureSelect}
+    />
+  );
+
+  const scenesPanel = scenesOpen ? (
+    <SceneNavigator
+      blocks={blocks}
+      activeBlockId={activeBlockId ?? null}
+      onJump={jumpToBlock}
+      onReorder={onOutlineReorder}
+      onClose={() => setScenesOpen(false)}
+    />
+  ) : null;
+
   if (showRaw) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         {toolbar}
         <div className="flex min-h-0 flex-1">
-          {outlineOpen ? (
-            <SceneNavigator
-              blocks={blocks}
-              activeBlockId={activeBlockId ?? null}
-              onJump={jumpToBlock}
-              onReorder={onOutlineReorder}
-              onClose={() => setOutlineOpen(false)}
-            />
-          ) : null}
+          {rail}
+          {scenesPanel}
           <div className="min-h-0 flex-1 bg-charcoal-900">
             <FountainEditor
               value={source}
@@ -488,15 +720,8 @@ export function WysiwygEditor({
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1">
-        {outlineOpen ? (
-          <SceneNavigator
-            blocks={blocks}
-            activeBlockId={activeBlockId ?? null}
-            onJump={jumpToBlock}
-            onReorder={onOutlineReorder}
-            onClose={() => setOutlineOpen(false)}
-          />
-        ) : null}
+        {rail}
+        {scenesPanel}
         <div
           ref={scrollRef}
           className={
@@ -530,6 +755,7 @@ export function WysiwygEditor({
                       key={block.id}
                       block={block}
                       active={activeBlockId === block.id}
+                      selected={selectedIds.has(block.id)}
                       accentColor={
                         colorsEnabled && block.type === "character"
                           ? colorForCharacter(block.text, characterColors)
@@ -545,12 +771,20 @@ export function WysiwygEditor({
                           requestAnimationFrame(() => keepEyeLine(block.id));
                         }
                       }}
+                      onMouseDown={(e) => onBlockMouseDown(e, block.id)}
+                      onMouseEnter={() => onBlockMouseEnter(block.id)}
                       onInput={(text) => {
                         const next = blocks.map((b) =>
                           b.id === block.id ? { ...b, text } : b,
                         );
                         setBlocks(next);
                         emit(next);
+                        if (typingHistoryTimer.current) {
+                          window.clearTimeout(typingHistoryTimer.current);
+                        }
+                        typingHistoryTimer.current = window.setTimeout(() => {
+                          pushHistory(next, titlePage);
+                        }, 400);
                         if (typewriterRef.current) {
                           requestAnimationFrame(() => keepEyeLine(block.id));
                         }
@@ -607,24 +841,31 @@ export function WysiwygEditor({
 function BlockEditor({
   block,
   active,
+  selected,
   accentColor,
   inputRef,
   onFocus,
   onInput,
   onKeyDown,
+  onMouseDown,
+  onMouseEnter,
 }: {
   block: Block;
   active: boolean;
+  selected: boolean;
   accentColor?: string;
   inputRef: (el: HTMLDivElement | null) => void;
   onFocus: () => void;
   onInput: (text: string) => void;
   onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
+  onMouseDown: (e: ReactMouseEvent<HTMLDivElement>) => void;
+  onMouseEnter: () => void;
 }) {
   const className = [
     "slate-block",
     `slate-block--${block.type}`,
     active ? "slate-block--active" : "",
+    selected ? "slate-block--selected" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -656,6 +897,8 @@ function BlockEditor({
       data-block-id={block.id}
       data-block-type={block.type}
       onFocus={onFocus}
+      onMouseDown={onMouseDown}
+      onMouseEnter={onMouseEnter}
       onInput={(e) =>
         onInput(
           (e.currentTarget as HTMLDivElement).innerText.replace(/\n/g, ""),
@@ -678,67 +921,4 @@ function placeCaretAtEnd(el: HTMLElement) {
   range.collapse(false);
   sel?.removeAllRanges();
   sel?.addRange(range);
-}
-
-function blockLineCost(block: Block): number {
-  if (block.type === "scene_heading") return 3;
-  if (block.type === "page_break") return 0;
-  return Math.max(1, Math.ceil(block.text.length / 60));
-}
-
-/** Keep character cues with following dialogue/parenthetical; scene headings with next beat. */
-function keepWithNextCost(blocks: Block[], index: number): number {
-  const block = blocks[index];
-  let cost = blockLineCost(block);
-  if (block.type === "character" || block.type === "scene_heading") {
-    let i = index + 1;
-    while (i < blocks.length) {
-      const next = blocks[i];
-      if (
-        block.type === "character" &&
-        (next.type === "parenthetical" || next.type === "dialogue")
-      ) {
-        cost += blockLineCost(next);
-        if (next.type === "dialogue") break;
-        i += 1;
-        continue;
-      }
-      if (block.type === "scene_heading" && i === index + 1) {
-        cost += blockLineCost(next);
-      }
-      break;
-    }
-  }
-  return cost;
-}
-
-function paginateBlocks(
-  blocks: Block[],
-): { block: Block; index: number }[][] {
-  const pages: { block: Block; index: number }[][] = [[]];
-  let approx = 0;
-  const LINES_PER_PAGE = 54;
-
-  for (let index = 0; index < blocks.length; index++) {
-    const block = blocks[index];
-    if (block.type === "page_break" && pages[pages.length - 1].length > 0) {
-      pages.push([]);
-      approx = 0;
-      continue;
-    }
-
-    const groupCost = keepWithNextCost(blocks, index);
-    if (
-      approx + groupCost > LINES_PER_PAGE &&
-      pages[pages.length - 1].length > 0
-    ) {
-      pages.push([]);
-      approx = 0;
-    }
-
-    pages[pages.length - 1].push({ block, index });
-    approx += blockLineCost(block);
-  }
-
-  return pages;
 }
