@@ -7,12 +7,14 @@ import {
 import { inlineToHtml } from "../fountain/render";
 import { serializeTitlePage } from "../fountain/titlePage";
 import type { TitlePageMeta } from "../fountain/types";
+import { savePdfFile } from "../shell/fileIo";
+import { buildPdfBytes } from "./pdfDocument";
 
 /** Shared print/PDF screenplay CSS — US Letter industry-ish margins + orphan rules. */
 export const PRINT_SCREENPLAY_CSS = `
   @page {
     size: Letter;
-    margin: 1in 1in 1.1in 1.5in;
+    margin: 0.5in 1in 0.5in 1.5in;
     @top-right {
       content: counter(page) ".";
       font-family: "Courier Prime", "Courier New", Courier, monospace;
@@ -398,50 +400,31 @@ function escapeAttr(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
 
-let printInFlight = false;
+let exportInFlight = false;
 
-export function printScreenplay(source: string) {
-  if (printInFlight) return;
-  printInFlight = true;
-  const html = buildPrintHtml(source, { includeNotes: false });
-  const frame = document.createElement("iframe");
-  frame.setAttribute("aria-hidden", "true");
-  frame.style.position = "fixed";
-  frame.style.right = "0";
-  frame.style.bottom = "0";
-  frame.style.width = "0";
-  frame.style.height = "0";
-  frame.style.border = "0";
-  document.body.appendChild(frame);
-  const doc = frame.contentDocument;
-  if (!doc) {
-    document.body.removeChild(frame);
-    printInFlight = false;
-    return;
-  }
-  doc.open();
-  doc.write(html);
-  doc.close();
-
-  let printed = false;
-  const doPrint = () => {
-    if (printed) return;
-    printed = true;
-    try {
-      frame.contentWindow?.focus();
-      frame.contentWindow?.print();
-    } catch {
-      /* ignore */
-    }
+/** Offline Save PDF As — real PDF bytes, no browser print chrome. */
+export async function exportScreenplayPdf(
+  source: string,
+  suggestedName = "Untitled.pdf",
+): Promise<string | null> {
+  if (exportInFlight) return null;
+  exportInFlight = true;
+  try {
+    const bytes = await buildPdfBytes(source, { includeNotes: false });
+    return await savePdfFile(bytes, suggestedName);
+  } finally {
     window.setTimeout(() => {
-      if (frame.parentNode) document.body.removeChild(frame);
-      printInFlight = false;
-    }, 1000);
-  };
+      exportInFlight = false;
+    }, 400);
+  }
+}
 
-  frame.onload = doPrint;
-  // Fallback if onload already fired for about:blank / sync write
-  window.setTimeout(doPrint, 300);
+/** @deprecated Use exportScreenplayPdf — kept as alias for call sites. */
+export async function printScreenplay(
+  source: string,
+  suggestedName = "Untitled.pdf",
+) {
+  return exportScreenplayPdf(source, suggestedName);
 }
 
 export function mergeTitlePageIntoSource(

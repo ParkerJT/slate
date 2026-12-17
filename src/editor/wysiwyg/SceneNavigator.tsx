@@ -57,7 +57,7 @@ export function SceneNavigator({
   return (
     <aside
       className="slate-chrome flex h-full w-64 shrink-0 flex-col border-r border-charcoal-600/60 bg-charcoal-900/90"
-      aria-label="Scene navigator"
+      aria-label="Scenes"
     >
       <div className="flex items-center justify-between gap-2 border-b border-charcoal-600/60 px-3 py-2">
         <div>
@@ -65,10 +65,10 @@ export function SceneNavigator({
             className="text-xs tracking-[0.16em] text-paper-100 uppercase"
             style={{ fontFamily: "var(--font-display)" }}
           >
-            Outline
+            Scenes
           </div>
           <div className="text-[10px] text-ink-muted">
-            Drag scenes & sections to reorder
+            Jump, filter, drag to reorder
           </div>
         </div>
         {onClose ? (
@@ -76,7 +76,7 @@ export function SceneNavigator({
             type="button"
             onClick={onClose}
             className="rounded border border-charcoal-600 px-1.5 py-0.5 text-[10px] text-ink-muted"
-            title="Hide outline"
+            title="Hide scenes"
           >
             Hide
           </button>
@@ -104,7 +104,10 @@ export function SceneNavigator({
                 <div
                   draggable={item.draggable}
                   onDragStart={(e) => {
-                    if (!item.draggable) return;
+                    if (!item.draggable) {
+                      e.preventDefault();
+                      return;
+                    }
                     setDragId(item.id);
                     e.dataTransfer.setData("text/plain", item.id);
                     e.dataTransfer.effectAllowed = "move";
@@ -114,7 +117,7 @@ export function SceneNavigator({
                     setOverId(null);
                   }}
                   onDragOver={(e) => {
-                    if (!dragId || !item.draggable) return;
+                    if (!item.draggable) return;
                     e.preventDefault();
                     e.dataTransfer.dropEffect = "move";
                     setOverId(item.id);
@@ -124,6 +127,7 @@ export function SceneNavigator({
                   }}
                   onDrop={(e) => {
                     e.preventDefault();
+                    e.stopPropagation();
                     const id =
                       e.dataTransfer.getData("text/plain") || dragId || "";
                     setDragId(null);
@@ -135,13 +139,16 @@ export function SceneNavigator({
                     active
                       ? "bg-tungsten-500/15 text-tungsten-400"
                       : "text-ink-soft hover:bg-charcoal-800",
-                    isOver ? "border-t border-tungsten-500" : "",
+                    isOver ? "border-t-2 border-tungsten-500" : "",
                     dragId === item.id ? "opacity-50" : "",
                   ]
                     .filter(Boolean)
                     .join(" ")}
                   style={{ paddingLeft: `${8 + item.depth * 10}px` }}
-                  onClick={() => onJump(item.id)}
+                  onClick={() => {
+                    if (dragId) return;
+                    onJump(item.id);
+                  }}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
@@ -153,7 +160,7 @@ export function SceneNavigator({
                 >
                   {item.draggable ? (
                     <span
-                      className="mt-0.5 shrink-0 cursor-grab text-[10px] text-ink-muted opacity-50 group-hover:opacity-100"
+                      className="mt-0.5 shrink-0 cursor-grab text-[10px] text-ink-muted opacity-70 group-hover:opacity-100 active:cursor-grabbing"
                       title="Drag to reorder"
                       aria-hidden
                     >

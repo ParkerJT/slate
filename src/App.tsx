@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import sampleFountain from "../examples/sample.fountain?raw";
 import { WysiwygEditor } from "./editor/wysiwyg/WysiwygEditor";
 import { fountainToDocument, wordCount } from "./editor/document";
 import { AppShell } from "./shell/AppShell";
 import { EmptyState } from "./shell/EmptyState";
-import { GoToSceneDialog } from "./shell/GoToSceneDialog";
 import { TabBar } from "./shell/TabBar";
 import { useTheme } from "./shell/ThemeProvider";
 import {
@@ -30,9 +28,10 @@ import {
 } from "./shell/tabs";
 import { TitlePageEditor } from "./titlepage/TitlePageEditor";
 import {
+  exportScreenplayPdf,
   mergeTitlePageIntoSource,
-  printScreenplay,
 } from "./export/printDocument";
+import { countDocumentPages } from "./export/pagination";
 import { PomodoroTimer } from "./timer/PomodoroTimer";
 import { WritingStatsBadge } from "./stats/WritingStatsBadge";
 import {
@@ -45,14 +44,19 @@ function isAutosavePath(path: string | null | undefined): boolean {
   return Boolean(path && !path.startsWith("browser:"));
 }
 
+function pdfNameFromTitle(title: string): string {
+  const base = title.replace(/\.fountain$/i, "") || "Untitled";
+  return `${base}.pdf`;
+}
+
 export default function App() {
   const { setMode } = useTheme();
   const [tabs, setTabs] = useState<DocTab[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [goToOpen, setGoToOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [titleOpen, setTitleOpen] = useState(false);
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
+  const [scenesRequest, setScenesRequest] = useState(0);
   const [recents, setRecents] = useState<RecentFile[]>(() => loadRecents());
   const [error, setError] = useState<string | null>(null);
   const [statsVersion, setStatsVersion] = useState(0);
@@ -60,6 +64,9 @@ export default function App() {
   const activeRef = useRef<DocTab | null>(null);
   const activeIdRef = useRef<string | null>(null);
   const statsRef = useRef<WritingStatsState>(loadWritingStats());
+  const undoRedoRef = useRef<{ undo: () => void; redo: () => void } | null>(
+    null,
+  );
 
   const active = useMemo(
     () => tabs.find((t) => t.id === activeId) ?? null,
@@ -87,17 +94,6 @@ export default function App() {
     setTabs((prev) => [...prev, tab]);
     setActiveId(tab.id);
     setActiveBlockId(null);
-  }, []);
-
-  const openSample = useCallback(() => {
-    const tab = createTab({
-      title: "examples/sample.fountain",
-      content: sampleFountain,
-    });
-    setTabs((prev) => [...prev, tab]);
-    setActiveId(tab.id);
-    setActiveBlockId(null);
-    setError(null);
   }, []);
 
   const openFile = useCallback(async () => {
@@ -200,6 +196,16 @@ export default function App() {
     }
   }, [rememberRecent]);
 
+  const exportPdf = useCallback(async () => {
+    const tab = activeRef.current;
+    if (!tab) return;
+    try {
+      await exportScreenplayPdf(tab.content, pdfNameFromTitle(tab.title));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "PDF export failed");
+    }
+  }, []);
+
   const closeTab = useCallback((id: string) => {
     setTabs((prev) => {
       const tab = prev.find((t) => t.id === id);
@@ -265,7 +271,14 @@ export default function App() {
           setFindOpen(true);
           break;
         case "edit_goto_scene":
-          setGoToOpen(true);
+        case "edit_scenes":
+          setScenesRequest((n) => n + 1);
+          break;
+        case "edit_undo":
+          undoRedoRef.current?.undo();
+          break;
+        case "edit_redo":
+          undoRedoRef.current?.redo();
           break;
         case "view_theme_system":
           setMode("system");
@@ -277,8 +290,7 @@ export default function App() {
           setMode("light");
           break;
         case "file_save_pdf":
-        case "file_print":
-          if (activeRef.current) printScreenplay(activeRef.current.content);
+          void exportPdf();
           break;
         case "file_title_page":
           setTitleOpen(true);
@@ -305,7 +317,7 @@ export default function App() {
       cancelled = true;
       unlisten?.();
     };
-  }, [newDoc, openFile, saveActive, saveActiveAs, closeTab, setMode]);
+  }, [newDoc, openFile, saveActive, saveActiveAs, closeTab, setMode, exportPdf]);
 
   // Browser keyboard shortcuts only — Tauri menus already own accelerators
   useEffect(() => {
@@ -334,15 +346,15 @@ export default function App() {
         setFindOpen(true);
       } else if (key === "g" && e.shiftKey) {
         e.preventDefault();
-        setGoToOpen(true);
+        setScenesRequest((n) => n + 1);
       } else if (key === "p") {
         e.preventDefault();
-        if (activeRef.current) printScreenplay(activeRef.current.content);
+        void exportPdf();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [newDoc, openFile, saveActive, saveActiveAs, closeTab]);
+  }, [newDoc, openFile, saveActive, saveActiveAs, closeTab, exportPdf]);
 
   useEffect(() => {
     document.title = active
@@ -361,9 +373,7 @@ export default function App() {
 
   const doc = active ? fountainToDocument(active.content) : null;
   const words = doc ? wordCount(doc.blocks) : 0;
-  const pages = doc
-    ? Math.max(1, Math.ceil(doc.blocks.length / 55))
-    : 0;
+  const pages = doc ? countDocumentPages(doc.blocks, doc.titlePage) : 0;
 
   useEffect(() => {
     if (!active) return;
@@ -410,14 +420,14 @@ export default function App() {
           </button>
           <button
             type="button"
-            onClick={() => printScreenplay(active.content)}
+            onClick={() => void exportPdf()}
             className="rounded-md border border-charcoal-600 px-2 py-1 text-xs text-ink-soft"
-            title="Save PDF As… / Print"
+            title="Export PDF (offline)"
           >
             PDF
           </button>
           <span className="text-xs text-ink-muted">
-            {words} words · ~{pages}p
+            {words} words · {pages}p
           </span>
           <WritingStatsBadge
             key={statsVersion}
@@ -462,7 +472,6 @@ export default function App() {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {!active ? (
           <EmptyState
-            onOpenSample={openSample}
             onOpenFile={() => void openFile()}
             onNew={newDoc}
             recents={recents}
@@ -473,38 +482,18 @@ export default function App() {
             key={active.id}
             source={active.content}
             onChange={(content) => updateActive((t) => markDirty(t, content))}
-            onRequestGoToScene={() => setGoToOpen(true)}
             findOpen={findOpen}
             onFindOpenChange={setFindOpen}
             activeBlockId={activeBlockId}
             onActiveBlockIdChange={setActiveBlockId}
             documentTitle={active.title}
+            openScenesRequest={scenesRequest}
+            onUndoRedoReady={(api) => {
+              undoRedoRef.current = api;
+            }}
           />
         )}
       </div>
-      <GoToSceneDialog
-        open={goToOpen}
-        source={active?.content ?? ""}
-        onClose={() => setGoToOpen(false)}
-        onGoToScene={(scene) => {
-          // Match live editor blocks by label — dialog ids are re-parsed & unstable
-          const nodes = Array.from(
-            document.querySelectorAll<HTMLElement>(
-              '[data-block-type="scene_heading"]',
-            ),
-          );
-          const needle = scene.label.trim().toUpperCase();
-          const el =
-            nodes.find(
-              (n) => n.innerText.trim().toUpperCase() === needle,
-            ) ?? nodes[scene.ordinal];
-          if (!el) return;
-          const id = el.getAttribute("data-block-id");
-          if (id) setActiveBlockId(id);
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
-          el.focus();
-        }}
-      />
       {titleOpen && active ? (
         <div
           className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[10vh] backdrop-blur-sm"

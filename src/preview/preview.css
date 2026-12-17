@@ -8,9 +8,9 @@
   --slate-page-height: 11in;
   --slate-margin-left: 1.5in;
   --slate-margin-right: 1in;
-  --slate-margin-top: 1in;
-  /* Slightly roomier bottom than classic 1" so lines never sit on the edge */
-  --slate-margin-bottom: 1.1in;
+  /* 0.5" vertical margins → 60 lines at 12pt (shared with PDF pagination) */
+  --slate-margin-top: 0.5in;
+  --slate-margin-bottom: 0.5in;
   --slate-script-font: "Courier Prime", "Courier New", Courier, monospace;
   --slate-script-size: 12pt;
   --slate-line-height: 1;

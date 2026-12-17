@@ -25,10 +25,9 @@ pub fn run() {
             let save_as_item = MenuItemBuilder::with_id("file_save_as", "Save As…")
                 .accelerator("CmdOrCtrl+Shift+S")
                 .build(handle)?;
-            let pdf_item = MenuItemBuilder::with_id("file_save_pdf", "Save PDF As…")
+            let pdf_item = MenuItemBuilder::with_id("file_save_pdf", "Export PDF…")
                 .accelerator("CmdOrCtrl+P")
                 .build(handle)?;
-            let print_item = MenuItemBuilder::with_id("file_print", "Print…").build(handle)?;
             let title_item =
                 MenuItemBuilder::with_id("file_title_page", "Title Page…").build(handle)?;
             let close_item = MenuItemBuilder::with_id("file_close", "Close Tab")
@@ -43,7 +42,6 @@ pub fn run() {
                 .item(&save_as_item)
                 .separator()
                 .item(&pdf_item)
-                .item(&print_item)
                 .item(&title_item)
                 .separator()
                 .item(&close_item)
@@ -52,13 +50,19 @@ pub fn run() {
             let find_item = MenuItemBuilder::with_id("edit_find", "Find…")
                 .accelerator("CmdOrCtrl+F")
                 .build(handle)?;
-            let scene_item = MenuItemBuilder::with_id("edit_goto_scene", "Go to Scene…")
+            let undo_item = MenuItemBuilder::with_id("edit_undo", "Undo")
+                .accelerator("CmdOrCtrl+Z")
+                .build(handle)?;
+            let redo_item = MenuItemBuilder::with_id("edit_redo", "Redo")
+                .accelerator("CmdOrCtrl+Shift+Z")
+                .build(handle)?;
+            let scenes_item = MenuItemBuilder::with_id("edit_scenes", "Scenes")
                 .accelerator("CmdOrCtrl+Shift+G")
                 .build(handle)?;
 
             let edit_menu = SubmenuBuilder::new(handle, "Edit")
-                .item(&PredefinedMenuItem::undo(handle, None)?)
-                .item(&PredefinedMenuItem::redo(handle, None)?)
+                .item(&undo_item)
+                .item(&redo_item)
                 .separator()
                 .item(&PredefinedMenuItem::cut(handle, None)?)
                 .item(&PredefinedMenuItem::copy(handle, None)?)
@@ -66,7 +70,7 @@ pub fn run() {
                 .item(&PredefinedMenuItem::select_all(handle, None)?)
                 .separator()
                 .item(&find_item)
-                .item(&scene_item)
+                .item(&scenes_item)
                 .build()?;
 
             let theme_system = MenuItemBuilder::with_id("view_theme_system", "Theme: System")

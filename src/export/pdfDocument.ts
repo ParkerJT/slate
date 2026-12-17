@@ -1,0 +1,208 @@
+import {
+  PDFDocument,
+  StandardFonts,
+  rgb,
+  type PDFFont,
+  type PDFPage,
+} from "pdf-lib";
+import {
+  fountainToDocument,
+  type Block,
+  type ScreenplayDocument,
+} from "../editor/document";
+import type { TitlePageMeta } from "../fountain/types";
+import {
+  INDENT_FROM_LEFT_PT,
+  PAGE,
+  paginateBlocks,
+  stripDualCaret,
+  titlePageHasContent,
+  type PageLine,
+} from "./pagination";
+
+export interface BuildPdfOptions {
+  includeNotes?: boolean;
+}
+
+function drawText(
+  page: PDFPage,
+  font: PDFFont,
+  text: string,
+  x: number,
+  y: number,
+  size = PAGE.fontSizePt,
+) {
+  if (!text) return;
+  page.drawText(text, {
+    x,
+    y,
+    size,
+    font,
+    color: rgb(0.07, 0.07, 0.07),
+  });
+}
+
+function drawTitlePage(
+  pdf: PDFDocument,
+  font: PDFFont,
+  bold: PDFFont,
+  meta: TitlePageMeta,
+) {
+  const page = pdf.addPage([PAGE.widthPt, PAGE.heightPt]);
+  const centerX = PAGE.widthPt / 2;
+  let y = PAGE.heightPt - 2.5 * 72;
+
+  const centerLine = (text: string, useBold = false) => {
+    const f = useBold ? bold : font;
+    const width = f.widthOfTextAtSize(text, PAGE.fontSizePt);
+    drawText(page, f, text, centerX - width / 2, y, PAGE.fontSizePt);
+    y -= PAGE.fontSizePt * 1.25;
+  };
+
+  if (meta.title) {
+    centerLine(meta.title.toUpperCase(), true);
+    y -= PAGE.fontSizePt * 1.5;
+  }
+  if (meta.credit) centerLine(meta.credit);
+  if (meta.author || meta.authors) {
+    centerLine(meta.author || meta.authors || "");
+  }
+  if (meta.source) {
+    y -= PAGE.fontSizePt;
+    centerLine(meta.source);
+  }
+  if (meta.draftDate || meta.date) {
+    centerLine(meta.draftDate || meta.date || "");
+  }
+  if (meta.copyright) {
+    y -= PAGE.fontSizePt;
+    centerLine(meta.copyright);
+  }
+  if (meta.contact) {
+    const lines = meta.contact.split(/\r?\n/);
+    let cy = PAGE.marginBottomPt + lines.length * PAGE.fontSizePt;
+    for (const line of lines) {
+      drawText(page, font, line, PAGE.marginLeftPt, cy);
+      cy -= PAGE.fontSizePt;
+    }
+  }
+}
+
+function lineX(line: PageLine): number {
+  if (line.type === "transition") {
+    // Right-align within the right margin
+    return PAGE.widthPt - PAGE.marginRightPt;
+  }
+  if (line.type === "centered") {
+    return PAGE.widthPt / 2;
+  }
+  return INDENT_FROM_LEFT_PT[line.type] ?? PAGE.marginLeftPt;
+}
+
+function drawScriptPage(
+  pdf: PDFDocument,
+  font: PDFFont,
+  bold: PDFFont,
+  lines: PageLine[],
+  pageNumber: number,
+  showNumber: boolean,
+) {
+  const page = pdf.addPage([PAGE.widthPt, PAGE.heightPt]);
+  if (showNumber) {
+    const label = `${pageNumber}.`;
+    const w = font.widthOfTextAtSize(label, PAGE.fontSizePt);
+    drawText(
+      page,
+      font,
+      label,
+      PAGE.widthPt - PAGE.marginRightPt - w,
+      PAGE.heightPt - 0.5 * 72,
+    );
+  }
+
+  let y = PAGE.heightPt - PAGE.marginTopPt - PAGE.fontSizePt;
+  for (const line of lines) {
+    if (y < PAGE.marginBottomPt) break;
+    if (line.blank || !line.text) {
+      y -= PAGE.fontSizePt;
+      continue;
+    }
+    const f =
+      line.type === "scene_heading" || line.type === "character" ? bold : font;
+    let x = lineX(line);
+    if (line.type === "transition" || line.type === "centered") {
+      const w = f.widthOfTextAtSize(line.text, PAGE.fontSizePt);
+      x = line.type === "centered" ? x - w / 2 : x - w;
+    }
+    drawText(page, f, line.text, x, y);
+    y -= PAGE.fontSizePt;
+  }
+}
+
+function blocksForPdf(
+  blocks: Block[],
+  includeNotes: boolean,
+): Block[] {
+  if (includeNotes) return blocks;
+  return blocks.filter((b) => b.type !== "note");
+}
+
+/** Build a real offline PDF (Uint8Array) from a typed screenplay document. */
+export async function buildPdfFromDocument(
+  doc: ScreenplayDocument,
+  options: BuildPdfOptions = {},
+): Promise<Uint8Array> {
+  const includeNotes = options.includeNotes ?? false;
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Courier);
+  const bold = await pdf.embedFont(StandardFonts.CourierBold);
+
+  if (titlePageHasContent(doc.titlePage)) {
+    drawTitlePage(pdf, font, bold, doc.titlePage);
+  }
+
+  const body = blocksForPdf(doc.blocks, includeNotes).map((b) => {
+    if (b.type === "character") {
+      const { text } = stripDualCaret(b.text);
+      return { ...b, text };
+    }
+    return b;
+  });
+
+  const pages = paginateBlocks(body, { includeNotes });
+  let scriptPageNum = 1;
+  for (const page of pages) {
+    drawScriptPage(
+      pdf,
+      font,
+      bold,
+      page.lines,
+      scriptPageNum,
+      scriptPageNum > 1,
+    );
+    scriptPageNum += 1;
+  }
+
+  // Ensure at least one page
+  if (pdf.getPageCount() === 0) {
+    pdf.addPage([PAGE.widthPt, PAGE.heightPt]);
+  }
+
+  return pdf.save();
+}
+
+export async function buildPdfBytes(
+  source: string,
+  options: BuildPdfOptions = {},
+): Promise<Uint8Array> {
+  const doc = fountainToDocument(source);
+  return buildPdfFromDocument(doc, options);
+}
+
+/** Page count for the PDF that `buildPdfBytes` would produce. */
+export function pdfPageCountFromDocument(doc: ScreenplayDocument): number {
+  const hasTitle = titlePageHasContent(doc.titlePage);
+  const body = blocksForPdf(doc.blocks, false);
+  const script = Math.max(1, paginateBlocks(body).length);
+  return hasTitle ? script + 1 : script;
+}

@@ -5,8 +5,31 @@ interface ElementsHelpPanelProps {
   onClose: () => void;
 }
 
+function modLabel(): string {
+  if (typeof navigator === "undefined") return "Ctrl";
+  return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+    ? "⌘"
+    : "Ctrl";
+}
+
+const HOTKEYS: { keys: string; action: string }[] = [
+  { keys: "Mod+Z", action: "Undo" },
+  { keys: "Mod+Shift+Z / Mod+Y", action: "Redo" },
+  { keys: "Mod+1…4", action: "Scene / Action / Character / Dialogue" },
+  { keys: "Mod+5…6", action: "Parenthetical / Transition" },
+  { keys: "Tab / Shift+Tab", action: "Cycle element type" },
+  { keys: "Enter", action: "Smart-advance to next element" },
+  { keys: "Backspace (empty)", action: "Delete element" },
+  { keys: "Shift+click / drag", action: "Multi-select elements" },
+  { keys: "Mod+F", action: "Find" },
+  { keys: "Mod+Shift+G", action: "Scenes panel" },
+  { keys: "Mod+P", action: "Export PDF" },
+  { keys: "Mod+S", action: "Save" },
+];
+
 export function ElementsHelpPanel({ open, onClose }: ElementsHelpPanelProps) {
   if (!open) return null;
+  const mod = modLabel();
 
   return (
     <div
@@ -28,10 +51,10 @@ export function ElementsHelpPanel({ open, onClose }: ElementsHelpPanelProps) {
               className="text-base text-paper-50"
               style={{ fontFamily: "var(--font-display)" }}
             >
-              Elements help
+              Help
             </h2>
             <p className="text-xs text-ink-muted">
-              Fountain screenplay building blocks
+              Hotkeys and Fountain elements
             </p>
           </div>
           <button
@@ -43,11 +66,31 @@ export function ElementsHelpPanel({ open, onClose }: ElementsHelpPanelProps) {
           </button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-          <p className="mb-4 text-xs leading-relaxed text-ink-soft">
-            Primary toolbar buttons cover the lines you use constantly. Tab
-            cycles Action → Character → Dialogue → Parenthetical. Cmd/Ctrl+1–4
-            jump to Scene, Action, Character, Dialogue.
-          </p>
+          <h3
+            className="mb-2 text-xs tracking-[0.16em] text-paper-100 uppercase"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            Hotkeys
+          </h3>
+          <ul className="mb-6 space-y-1.5">
+            {HOTKEYS.map((row) => (
+              <li
+                key={row.keys}
+                className="flex items-baseline justify-between gap-3 text-xs"
+              >
+                <kbd className="shrink-0 rounded border border-charcoal-600 bg-charcoal-950 px-1.5 py-0.5 font-mono text-[11px] text-tungsten-400">
+                  {row.keys.replace(/Mod/g, mod)}
+                </kbd>
+                <span className="text-right text-ink-soft">{row.action}</span>
+              </li>
+            ))}
+          </ul>
+          <h3
+            className="mb-2 text-xs tracking-[0.16em] text-paper-100 uppercase"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            Elements
+          </h3>
           <ul className="flex flex-col gap-3">
             {ELEMENT_HELP.map((entry) => (
               <li
@@ -63,9 +106,6 @@ export function ElementsHelpPanel({ open, onClose }: ElementsHelpPanelProps) {
                       Primary
                     </span>
                   ) : null}
-                  {entry.inToolbar ? (
-                    <span className="text-[10px] text-ink-muted">Toolbar</span>
-                  ) : null}
                 </div>
                 <p className="mb-1.5 text-xs leading-relaxed text-ink-soft">
                   {entry.purpose}
@@ -73,11 +113,6 @@ export function ElementsHelpPanel({ open, onClose }: ElementsHelpPanelProps) {
                 <code className="mb-2 block rounded bg-charcoal-950/80 px-2 py-1.5 font-mono text-[11px] whitespace-pre-wrap text-tungsten-400">
                   {entry.fountain}
                 </code>
-                <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-ink-muted">
-                  {entry.tips.map((tip) => (
-                    <li key={tip}>{tip}</li>
-                  ))}
-                </ul>
               </li>
             ))}
           </ul>

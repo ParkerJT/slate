@@ -1,7 +1,6 @@
 import type { RecentFile } from "./prefs";
 
 interface EmptyStateProps {
-  onOpenSample: () => void;
   onOpenFile?: () => void;
   onNew?: () => void;
   recents?: RecentFile[];
@@ -9,7 +8,6 @@ interface EmptyStateProps {
 }
 
 export function EmptyState({
-  onOpenSample,
   onOpenFile,
   onNew,
   recents = [],
@@ -35,18 +33,11 @@ export function EmptyState({
           quiet room to draft.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={onOpenSample}
-            className="rounded-md bg-tungsten-500 px-5 py-2.5 text-sm font-semibold text-charcoal-950 transition hover:bg-tungsten-400"
-          >
-            Open sample script
-          </button>
           {onNew ? (
             <button
               type="button"
               onClick={onNew}
-              className="rounded-md border border-charcoal-600 px-5 py-2.5 text-sm text-ink-soft transition hover:border-tungsten-500/60"
+              className="rounded-md bg-tungsten-500 px-5 py-2.5 text-sm font-semibold text-charcoal-950 transition hover:bg-tungsten-400"
             >
               New
             </button>

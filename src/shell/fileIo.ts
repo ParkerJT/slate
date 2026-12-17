@@ -128,3 +128,34 @@ export async function saveFountainAs(
 ): Promise<string | null> {
   return saveFountainFile(content, null, suggestedName);
 }
+
+/** Save PDF bytes via native dialog (Tauri) or browser download. */
+export async function savePdfFile(
+  bytes: Uint8Array,
+  suggestedName = "Untitled.pdf",
+): Promise<string | null> {
+  return withPickerLock(async () => {
+    if (isTauri()) {
+      const { save } = await import("@tauri-apps/plugin-dialog");
+      const { writeFile } = await import("@tauri-apps/plugin-fs");
+      const target = await save({
+        defaultPath: suggestedName,
+        filters: [{ name: "PDF", extensions: ["pdf"] }],
+      });
+      if (!target) return null;
+      await writeFile(target, bytes);
+      return target;
+    }
+
+    const blob = new Blob([Uint8Array.from(bytes)], {
+      type: "application/pdf",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = suggestedName;
+    a.click();
+    URL.revokeObjectURL(url);
+    return `browser:${suggestedName}`;
+  });
+}
