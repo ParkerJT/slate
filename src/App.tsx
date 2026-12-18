@@ -200,7 +200,13 @@ export default function App() {
     const tab = activeRef.current;
     if (!tab) return;
     try {
-      await exportScreenplayPdf(tab.content, pdfNameFromTitle(tab.title));
+      setError(null);
+      const path = await exportScreenplayPdf(
+        tab.content ?? "",
+        pdfNameFromTitle(tab.title || "Untitled"),
+      );
+      // null = user cancelled save dialog or export already in flight
+      if (path == null) return;
     } catch (err) {
       setError(err instanceof Error ? err.message : "PDF export failed");
     }
@@ -430,9 +436,9 @@ export default function App() {
             {words} words · {pages}p
           </span>
           <WritingStatsBadge
-            key={statsVersion}
             words={words}
             pages={pages}
+            refreshToken={statsVersion}
             onStatsChange={(s) => {
               statsRef.current = s;
             }}

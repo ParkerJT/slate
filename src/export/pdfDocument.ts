@@ -24,6 +24,37 @@ export interface BuildPdfOptions {
   includeNotes?: boolean;
 }
 
+/**
+ * StandardFonts use WinAnsi. Map common Unicode punctuation and drop
+ * anything still unencodable so large scripts never fail mid-export.
+ */
+export function sanitizePdfText(text: string): string {
+  if (!text) return "";
+  const mapped = text
+    .replace(/[\u2018\u2019\u201A\u2032]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u2033]/g, '"')
+    .replace(/[\u2013\u2014\u2212]/g, "-")
+    .replace(/\u2026/g, "...")
+    .replace(/\u00A0/g, " ")
+    .replace(/[\u2022\u2023\u25E6]/g, "*");
+  let out = "";
+  for (const ch of mapped) {
+    const code = ch.charCodeAt(0);
+    // WinAnsi printable + common Latin-1 (pdf-lib encodes most of these)
+    if (code === 0x09 || code === 0x0a || code === 0x0d) {
+      out += " ";
+      continue;
+    }
+    if (code < 0x20) continue;
+    if (code > 0xff) {
+      out += "?";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
 function drawText(
   page: PDFPage,
   font: PDFFont,
@@ -32,14 +63,28 @@ function drawText(
   y: number,
   size = PAGE.fontSizePt,
 ) {
-  if (!text) return;
-  page.drawText(text, {
-    x,
-    y,
-    size,
-    font,
-    color: rgb(0.07, 0.07, 0.07),
-  });
+  const safe = sanitizePdfText(text);
+  if (!safe) return;
+  try {
+    page.drawText(safe, {
+      x,
+      y,
+      size,
+      font,
+      color: rgb(0.07, 0.07, 0.07),
+    });
+  } catch {
+    // Last resort: strip to ASCII so one bad glyph can't abort the export.
+    const ascii = safe.replace(/[^\x20-\x7E]/g, "?");
+    if (!ascii) return;
+    page.drawText(ascii, {
+      x,
+      y,
+      size,
+      font,
+      color: rgb(0.07, 0.07, 0.07),
+    });
+  }
 }
 
 function drawTitlePage(
@@ -54,8 +99,9 @@ function drawTitlePage(
 
   const centerLine = (text: string, useBold = false) => {
     const f = useBold ? bold : font;
-    const width = f.widthOfTextAtSize(text, PAGE.fontSizePt);
-    drawText(page, f, text, centerX - width / 2, y, PAGE.fontSizePt);
+    const safe = sanitizePdfText(text);
+    const width = f.widthOfTextAtSize(safe, PAGE.fontSizePt);
+    drawText(page, f, safe, centerX - width / 2, y, PAGE.fontSizePt);
     y -= PAGE.fontSizePt * 1.25;
   };
 
@@ -129,12 +175,13 @@ function drawScriptPage(
     }
     const f =
       line.type === "scene_heading" || line.type === "character" ? bold : font;
+    const safe = sanitizePdfText(line.text);
     let x = lineX(line);
     if (line.type === "transition" || line.type === "centered") {
-      const w = f.widthOfTextAtSize(line.text, PAGE.fontSizePt);
+      const w = f.widthOfTextAtSize(safe, PAGE.fontSizePt);
       x = line.type === "centered" ? x - w / 2 : x - w;
     }
-    drawText(page, f, line.text, x, y);
+    drawText(page, f, safe, x, y);
     y -= PAGE.fontSizePt;
   }
 }

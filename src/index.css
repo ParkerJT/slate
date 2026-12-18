@@ -130,3 +130,59 @@ body {
 .animate-slate-in {
   animation: slate-fade-in 420ms ease-out both;
 }
+
+@keyframes goal-check-pulse {
+  0% {
+    opacity: 0.4;
+    transform: scale(0.7);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-goal-check {
+  display: inline-block;
+  animation: goal-check-pulse 650ms ease-out both;
+}
+
+@keyframes goal-confetti {
+  0% {
+    opacity: 0.9;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--confetti-dx, 12px), var(--confetti-dy, -24px))
+      scale(0.4);
+  }
+}
+
+.animate-goal-confetti {
+  animation: goal-confetti 850ms ease-out forwards;
+}
+
+@keyframes streak-ember {
+  0%,
+  100% {
+    text-shadow: 0 0 4px rgba(196, 163, 90, 0.25);
+  }
+  50% {
+    text-shadow:
+      0 0 8px rgba(196, 163, 90, 0.55),
+      0 0 14px rgba(184, 92, 74, 0.25);
+  }
+}
+
+.streak-ember {
+  animation: streak-ember 2.8s ease-in-out infinite;
+}
+
+.streak-ember-chip {
+  box-shadow: inset 0 0 0 1px rgba(196, 163, 90, 0.18);
+}

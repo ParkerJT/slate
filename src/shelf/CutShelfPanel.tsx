@@ -48,12 +48,12 @@ export function CutShelfPanel({
       <header className="flex items-center justify-between gap-2 border-b border-charcoal-600/60 px-3 py-2">
         <div>
           <div
-            className="text-xs tracking-[0.16em] text-paper-100 uppercase"
+            className="text-sm tracking-[0.16em] text-paper-100 uppercase"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Cut shelf
           </div>
-          <div className="text-[10px] text-ink-muted">
+          <div className="text-[11px] text-ink-muted">
             Park cuts locally — not in the .fountain file
           </div>
         </div>

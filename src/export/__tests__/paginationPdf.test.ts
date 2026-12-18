@@ -9,7 +9,11 @@ import {
   paginateBlocksForEditor,
   wrapText,
 } from "../pagination";
-import { buildPdfBytes, pdfPageCountFromDocument } from "../pdfDocument";
+import {
+  buildPdfBytes,
+  pdfPageCountFromDocument,
+  sanitizePdfText,
+} from "../pdfDocument";
 
 const AOP = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -45,5 +49,26 @@ describe("offline PDF bytes", () => {
     const asLatin = Buffer.from(bytes).toString("latin1");
     expect(asLatin).not.toContain("localhost");
     expect(asLatin.toLowerCase()).not.toContain("about:blank");
+  });
+
+  it("exports empty and title-only sources", async () => {
+    const empty = await buildPdfBytes("");
+    expect(String.fromCharCode(...empty.slice(0, 5))).toBe("%PDF-");
+    expect(empty.byteLength).toBeGreaterThan(100);
+
+    const titleOnly = await buildPdfBytes(
+      "Title: Just A Title\nAuthor: Test\n\n",
+    );
+    expect(String.fromCharCode(...titleOnly.slice(0, 5))).toBe("%PDF-");
+    expect(titleOnly.byteLength).toBeGreaterThan(100);
+  });
+
+  it("survives unencodable Unicode via sanitize", async () => {
+    expect(sanitizePdfText("it’s “fine”—…")).toBe("it's \"fine\"-...");
+    expect(sanitizePdfText("中文♪")).toBe("???");
+    const bytes = await buildPdfBytes(
+      "Title: Unicode\n\nINT. ROOM - DAY\n\nAction with 中文 and ♪ and curly ’ quotes.\n",
+    );
+    expect(String.fromCharCode(...bytes.slice(0, 5))).toBe("%PDF-");
   });
 });
