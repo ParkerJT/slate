@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useDeferredValue,
+} from "react";
 import { listen } from "@tauri-apps/api/event";
 import { WysiwygEditor } from "./editor/wysiwyg/WysiwygEditor";
 import { fountainToDocument, wordCount } from "./editor/document";
@@ -60,7 +67,10 @@ export default function App() {
   const [recents, setRecents] = useState<RecentFile[]>(() => loadRecents());
   const [error, setError] = useState<string | null>(null);
   const [statsVersion, setStatsVersion] = useState(0);
+  const [displayWords, setDisplayWords] = useState(0);
+  const [displayPages, setDisplayPages] = useState(0);
   const autosaveTimer = useRef<number | null>(null);
+  const statsTimer = useRef<number | null>(null);
   const activeRef = useRef<DocTab | null>(null);
   const activeIdRef = useRef<string | null>(null);
   const statsRef = useRef<WritingStatsState>(loadWritingStats());
@@ -377,15 +387,49 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [titleOpen]);
 
-  const doc = active ? fountainToDocument(active.content) : null;
-  const words = doc ? wordCount(doc.blocks) : 0;
-  const pages = doc ? countDocumentPages(doc.blocks, doc.titlePage) : 0;
-
+  // Isolate typing from goals/stats/PDF: defer full parse + pagination off the
+  // keystroke path. Editor already flushed content on idle; we recompute chrome
+  // stats a beat later so hold-delete stays smooth.
+  const deferredContent = useDeferredValue(active?.content ?? "");
   useEffect(() => {
-    if (!active) return;
-    statsRef.current = recordProgress(statsRef.current, words, pages);
-    setStatsVersion((v) => v + 1);
-  }, [active, words, pages]);
+    if (!active) {
+      setDisplayWords(0);
+      setDisplayPages(0);
+      return;
+    }
+    if (statsTimer.current) window.clearTimeout(statsTimer.current);
+    statsTimer.current = window.setTimeout(() => {
+      statsTimer.current = null;
+      const doc = fountainToDocument(deferredContent);
+      const words = wordCount(doc.blocks);
+      const pages = countDocumentPages(doc.blocks, doc.titlePage);
+      setDisplayWords(words);
+      setDisplayPages(pages);
+      statsRef.current = recordProgress(statsRef.current, words, pages);
+      setStatsVersion((v) => v + 1);
+    }, 450);
+    return () => {
+      if (statsTimer.current) window.clearTimeout(statsTimer.current);
+    };
+  }, [active, deferredContent]);
+
+  const onEditorChange = useCallback(
+    (content: string) => {
+      updateActive((t) => markDirty(t, content));
+    },
+    [updateActive],
+  );
+
+  const onStatsChange = useCallback((s: WritingStatsState) => {
+    statsRef.current = s;
+  }, []);
+
+  const onUndoRedoReady = useCallback(
+    (api: { undo: () => void; redo: () => void }) => {
+      undoRedoRef.current = api;
+    },
+    [],
+  );
 
   const toolbar = (
     <div className="flex flex-wrap items-center gap-2">
@@ -433,15 +477,13 @@ export default function App() {
             PDF
           </button>
           <span className="text-xs text-ink-muted">
-            {words} words · {pages}p
+            {displayWords} words · {displayPages}p
           </span>
           <WritingStatsBadge
-            words={words}
-            pages={pages}
+            words={displayWords}
+            pages={displayPages}
             refreshToken={statsVersion}
-            onStatsChange={(s) => {
-              statsRef.current = s;
-            }}
+            onStatsChange={onStatsChange}
           />
         </>
       ) : null}
@@ -487,16 +529,14 @@ export default function App() {
           <WysiwygEditor
             key={active.id}
             source={active.content}
-            onChange={(content) => updateActive((t) => markDirty(t, content))}
+            onChange={onEditorChange}
             findOpen={findOpen}
             onFindOpenChange={setFindOpen}
             activeBlockId={activeBlockId}
             onActiveBlockIdChange={setActiveBlockId}
             documentTitle={active.title}
             openScenesRequest={scenesRequest}
-            onUndoRedoReady={(api) => {
-              undoRedoRef.current = api;
-            }}
+            onUndoRedoReady={onUndoRedoReady}
           />
         )}
       </div>
