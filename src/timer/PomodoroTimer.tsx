@@ -204,7 +204,7 @@ export function PomodoroTimer({ compact }: PomodoroTimerProps) {
   const presetMenu = (
     <div
       ref={menuRef}
-      className="w-56 rounded-md border border-charcoal-600 bg-charcoal-800 p-2 shadow-xl"
+      className="slate-chrome w-56 rounded-md border border-charcoal-600 bg-charcoal-800 p-2 text-ink-soft shadow-xl"
       role="menu"
       style={
         compact && menuPos
@@ -228,7 +228,7 @@ export function PomodoroTimer({ compact }: PomodoroTimerProps) {
               className={
                 prefs.preset === opt.id
                   ? "flex w-full items-baseline justify-between rounded px-2 py-1 text-left text-[11px] text-tungsten-400"
-                  : "flex w-full items-baseline justify-between rounded px-2 py-1 text-left text-[11px] text-ink-soft hover:bg-charcoal-700"
+                  : "flex w-full items-baseline justify-between rounded px-2 py-1 text-left text-[11px] text-paper-100/85 hover:bg-charcoal-700"
               }
             >
               <span>{opt.label}</span>

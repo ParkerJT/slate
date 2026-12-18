@@ -173,7 +173,7 @@ export function WritingStatsBadge({
             id={titleId}
             role="dialog"
             aria-label="Writing stats and goals"
-            className="animate-slate-in fixed z-[100] w-64 rounded-md border border-charcoal-600 bg-charcoal-800 p-3 shadow-xl"
+            className="slate-chrome animate-slate-in fixed z-[100] w-64 rounded-md border border-charcoal-600 bg-charcoal-800 p-3 text-ink-soft shadow-xl"
             style={{ top: pos.top, right: pos.right }}
           >
             <div
