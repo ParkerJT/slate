@@ -82,20 +82,20 @@ export function FeatureRail({
     <aside
       className={[
         "slate-chrome flex h-full shrink-0 flex-col border-r border-charcoal-600/60 bg-charcoal-950/90",
-        expanded ? "w-40" : "w-11",
+        expanded ? "w-44" : "w-12",
       ].join(" ")}
       aria-label="Features"
     >
       <button
         type="button"
-        className="flex h-9 items-center justify-center border-b border-charcoal-600/60 text-xs text-ink-muted hover:text-paper-50"
+        className="flex h-10 items-center justify-center border-b border-charcoal-600/60 text-sm text-ink-muted hover:text-paper-50"
         title={expanded ? "Collapse feature rail" : "Expand feature rail"}
         aria-expanded={expanded}
         onClick={() => onExpandedChange(!expanded)}
       >
         {expanded ? "⟨" : "⟩"}
       </button>
-      <nav className="flex min-h-0 flex-1 flex-col gap-0.5 p-1">
+      <nav className="flex min-h-0 flex-1 flex-col gap-0.5 p-1.5">
         {FEATURES.map((f) => {
           const on = Boolean(active[f.id]);
           return (
@@ -107,14 +107,14 @@ export function FeatureRail({
               aria-pressed={f.toggle ? on : undefined}
               onClick={() => onSelect(f.id)}
               className={[
-                "flex items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition",
+                "flex items-center gap-2.5 rounded-md px-2 py-2.5 text-left text-sm transition",
                 on
                   ? "bg-tungsten-500/20 text-tungsten-400"
                   : "text-ink-muted hover:bg-charcoal-800 hover:text-paper-50",
                 expanded ? "" : "justify-center",
               ].join(" ")}
             >
-              <span className="w-5 text-center text-[11px] leading-none" aria-hidden>
+              <span className="w-6 text-center text-[15px] leading-none" aria-hidden>
                 {f.icon}
               </span>
               {expanded ? <span className="truncate">{f.label}</span> : null}

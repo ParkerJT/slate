@@ -129,33 +129,52 @@ export async function saveFountainAs(
   return saveFountainFile(content, null, suggestedName);
 }
 
-/** Save PDF bytes via native dialog (Tauri) or browser download. */
+/**
+ * Save PDF bytes via native dialog (Tauri) or browser download.
+ * Returns null when the user cancels the save dialog (not an error).
+ * Throws on write/permission failures so the UI can show a banner.
+ */
 export async function savePdfFile(
   bytes: Uint8Array,
   suggestedName = "Untitled.pdf",
 ): Promise<string | null> {
+  // Copy into a plain buffer — some IPC bridges reject SharedArrayBuffer views.
+  const payload = Uint8Array.from(bytes);
+
   return withPickerLock(async () => {
     if (isTauri()) {
       const { save } = await import("@tauri-apps/plugin-dialog");
       const { writeFile } = await import("@tauri-apps/plugin-fs");
       const target = await save({
-        defaultPath: suggestedName,
+        defaultPath: suggestedName.endsWith(".pdf")
+          ? suggestedName
+          : `${suggestedName}.pdf`,
         filters: [{ name: "PDF", extensions: ["pdf"] }],
       });
       if (!target) return null;
-      await writeFile(target, bytes);
-      return target;
+      const path = target.endsWith(".pdf") ? target : `${target}.pdf`;
+      try {
+        await writeFile(path, payload);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(
+          msg.includes("not allowed") || msg.includes("forbidden")
+            ? "PDF save was blocked by app permissions. Rebuild Slate with fs:allow-write-file enabled."
+            : `Could not write PDF: ${msg}`,
+        );
+      }
+      return path;
     }
 
-    const blob = new Blob([Uint8Array.from(bytes)], {
-      type: "application/pdf",
-    });
+    const blob = new Blob([payload], { type: "application/pdf" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = suggestedName;
+    a.download = suggestedName.endsWith(".pdf")
+      ? suggestedName
+      : `${suggestedName}.pdf`;
     a.click();
     URL.revokeObjectURL(url);
-    return `browser:${suggestedName}`;
+    return `browser:${a.download}`;
   });
 }

@@ -13,8 +13,16 @@
   --slate-margin-bottom: 0.5in;
   --slate-script-font: "Courier Prime", "Courier New", Courier, monospace;
   --slate-script-size: 12pt;
-  --slate-line-height: 1;
-  color: #111;
+  /* Eye comfort: slightly taller than classic 1.0; PDF pagination stays char-based */
+  --slate-line-height: 1.14;
+  --slate-para-gap: 1.12em;
+  /* Soft warm off-white page; never darken the page itself */
+  --slate-page-bg: #f6f0e6;
+  color: #1a1814;
+  /* Slightly darker chrome around the page */
+  background:
+    radial-gradient(900px 500px at 50% 0%, rgba(0, 0, 0, 0.18), transparent 60%),
+    linear-gradient(180deg, #12100e, #0c0b09);
 }
 
 .slate-page {
@@ -23,13 +31,15 @@
   margin: 0 auto 1.5rem;
   padding: var(--slate-margin-top) var(--slate-margin-right)
     var(--slate-margin-bottom) var(--slate-margin-left);
-  background: #fffef9;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  background: var(--slate-page-bg);
+  box-shadow:
+    0 1px 0 rgba(255, 248, 235, 0.35) inset,
+    0 22px 48px rgba(0, 0, 0, 0.45);
   position: relative;
   font-family: var(--slate-script-font);
   font-size: var(--slate-script-size);
   line-height: var(--slate-line-height);
-  color: #111;
+  color: #1a1814;
   orphans: 3;
   widows: 3;
 }
@@ -81,7 +91,7 @@
 .slate-script h2,
 .slate-script h3,
 .slate-script p {
-  margin: 0 0 1em;
+  margin: 0 0 var(--slate-para-gap);
   font-weight: 400;
   font-size: 12pt;
 }

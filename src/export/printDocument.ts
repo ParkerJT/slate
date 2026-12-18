@@ -402,7 +402,11 @@ function escapeAttr(s: string): string {
 
 let exportInFlight = false;
 
-/** Offline Save PDF As — real PDF bytes, no browser print chrome. */
+/**
+ * Offline Save PDF As — real PDF bytes, no browser print chrome.
+ * Returns null on cancel / busy; throws on build or write failure.
+ * Handles empty, title-only, and large scripts via pdf-lib + sanitization.
+ */
 export async function exportScreenplayPdf(
   source: string,
   suggestedName = "Untitled.pdf",
@@ -410,8 +414,17 @@ export async function exportScreenplayPdf(
   if (exportInFlight) return null;
   exportInFlight = true;
   try {
-    const bytes = await buildPdfBytes(source, { includeNotes: false });
-    return await savePdfFile(bytes, suggestedName);
+    let bytes: Uint8Array;
+    try {
+      bytes = await buildPdfBytes(source ?? "", { includeNotes: false });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`PDF build failed: ${msg}`);
+    }
+    if (!bytes || bytes.byteLength < 8) {
+      throw new Error("PDF build produced an empty file.");
+    }
+    return await savePdfFile(bytes, suggestedName || "Untitled.pdf");
   } finally {
     window.setTimeout(() => {
       exportInFlight = false;

@@ -16,16 +16,26 @@ export interface DayStats {
   peakPages: number;
 }
 
+/** Which daily goals already played their once-per-hit celebration. */
+export interface CelebratedGoals {
+  /** YYYY-MM-DD local */
+  date: string;
+  words: boolean;
+  pages: boolean;
+}
+
 export interface WritingStatsState {
   goals: WritingGoals;
   days: Record<string, DayStats>;
   /** Consecutive days with any wordsWritten > 0 ending today or yesterday */
   streak: number;
+  /** Persist so confetti/pulse don't re-fire after restart the same day */
+  celebrated: CelebratedGoals;
 }
 
 const KEY = "slate.writingStats";
 
-function todayKey(d = new Date()): string {
+export function todayKey(d = new Date()): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
@@ -36,25 +46,63 @@ export function defaultGoals(): WritingGoals {
   return { wordGoal: 500, pageGoal: 3 };
 }
 
+function defaultCelebrated(date = todayKey()): CelebratedGoals {
+  return { date, words: false, pages: false };
+}
+
+function normalizeCelebrated(
+  parsed: CelebratedGoals | undefined,
+  today: string,
+): CelebratedGoals {
+  if (!parsed || parsed.date !== today) return defaultCelebrated(today);
+  return {
+    date: today,
+    words: Boolean(parsed.words),
+    pages: Boolean(parsed.pages),
+  };
+}
+
 export function loadWritingStats(): WritingStatsState {
+  const today = todayKey();
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as WritingStatsState;
+      const parsed = JSON.parse(raw) as Partial<WritingStatsState>;
+      const days = parsed.days ?? {};
       return {
         goals: { ...defaultGoals(), ...parsed.goals },
-        days: parsed.days ?? {},
-        streak: parsed.streak ?? 0,
+        days,
+        streak: parsed.streak ?? computeStreak(days),
+        celebrated: normalizeCelebrated(parsed.celebrated, today),
       };
     }
   } catch {
     /* ignore */
   }
-  return { goals: defaultGoals(), days: {}, streak: 0 };
+  return {
+    goals: defaultGoals(),
+    days: {},
+    streak: 0,
+    celebrated: defaultCelebrated(today),
+  };
 }
 
 export function saveWritingStats(state: WritingStatsState) {
   localStorage.setItem(KEY, JSON.stringify(state));
+}
+
+export function markGoalCelebrated(
+  state: WritingStatsState,
+  kind: "words" | "pages",
+): WritingStatsState {
+  const today = todayKey();
+  const celebrated = normalizeCelebrated(state.celebrated, today);
+  const next = {
+    ...state,
+    celebrated: { ...celebrated, [kind]: true },
+  };
+  saveWritingStats(next);
+  return next;
 }
 
 function computeStreak(days: Record<string, DayStats>): number {
@@ -105,7 +153,12 @@ export function recordProgress(
     peakPages: Math.max(prev.peakPages, pages),
   };
   const days = { ...state.days, [date]: day };
-  const next = { ...state, days, streak: computeStreak(days) };
+  const next: WritingStatsState = {
+    ...state,
+    days,
+    streak: computeStreak(days),
+    celebrated: normalizeCelebrated(state.celebrated, date),
+  };
   saveWritingStats(next);
   return next;
 }

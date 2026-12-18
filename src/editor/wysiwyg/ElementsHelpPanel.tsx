@@ -67,7 +67,7 @@ export function ElementsHelpPanel({ open, onClose }: ElementsHelpPanelProps) {
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           <h3
-            className="mb-2 text-xs tracking-[0.16em] text-paper-100 uppercase"
+            className="mb-2 text-sm tracking-[0.16em] text-paper-100 uppercase"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Hotkeys
@@ -86,7 +86,7 @@ export function ElementsHelpPanel({ open, onClose }: ElementsHelpPanelProps) {
             ))}
           </ul>
           <h3
-            className="mb-2 text-xs tracking-[0.16em] text-paper-100 uppercase"
+            className="mb-2 text-sm tracking-[0.16em] text-paper-100 uppercase"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Elements
