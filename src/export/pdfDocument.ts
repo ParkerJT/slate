@@ -163,8 +163,6 @@ function lineX(line: PageLine): number {
 function drawScriptPage(
   pdf: PDFDocument,
   font: PDFFont,
-  bold: PDFFont,
-  italic: PDFFont,
   lines: PageLine[],
   pageNumber: number,
 ) {
@@ -194,22 +192,18 @@ function drawScriptPage(
     if (y < PAGE.marginBottomPt) break;
     for (const line of slots.get(slot) ?? []) {
       if (line.blank || !line.text) continue;
-      const f =
-        line.type === "scene_heading" || line.type === "character"
-          ? bold
-          : line.type === "parenthetical"
-            ? italic
-            : font;
+      // Knives Out sets scene headings, character cues, and parentheticals
+      // in regular Courier. Title-page bold stays on the title page only.
       const safe = sanitizePdfText(line.text);
       let x = lineX(line);
       if (line.column && line.type === "character") {
-        const tw = f.widthOfTextAtSize(safe, PAGE.fontSizePt);
+        const tw = font.widthOfTextAtSize(safe, PAGE.fontSizePt);
         x -= tw / 2;
       } else if (line.type === "transition" || line.type === "centered") {
-        const tw = f.widthOfTextAtSize(safe, PAGE.fontSizePt);
+        const tw = font.widthOfTextAtSize(safe, PAGE.fontSizePt);
         x = line.type === "centered" ? x - tw / 2 : x - tw;
       }
-      drawText(page, f, safe, x, y);
+      drawText(page, font, safe, x, y);
     }
   }
 }
@@ -230,10 +224,8 @@ export async function buildPdfFromDocument(
   const includeNotes = options.includeNotes ?? false;
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Courier);
-  const bold = await pdf.embedFont(StandardFonts.CourierBold);
-  const italic = await pdf.embedFont(StandardFonts.CourierOblique);
-
   if (titlePageHasContent(doc.titlePage)) {
+    const bold = await pdf.embedFont(StandardFonts.CourierBold);
     drawTitlePage(pdf, font, bold, doc.titlePage);
   }
 
@@ -241,7 +233,7 @@ export async function buildPdfFromDocument(
   const pages = paginateBlocks(body, { includeNotes });
   let scriptPageNum = 1;
   for (const page of pages) {
-    drawScriptPage(pdf, font, bold, italic, page.lines, scriptPageNum);
+    drawScriptPage(pdf, font, page.lines, scriptPageNum);
     scriptPageNum += 1;
   }
 

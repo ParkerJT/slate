@@ -77,7 +77,7 @@ export const PRINT_SCREENPLAY_CSS = `
   .slate-script h3,
   .slate-script .scene-heading {
     text-transform: uppercase;
-    font-weight: 700;
+    font-weight: 400;
     margin: 2em 0 1em;
     page-break-after: avoid;
     break-after: avoid-page;
