@@ -217,9 +217,14 @@ function contentLinesFor(
   return wrapText(display, width);
 }
 
-/** Industry-ish trailing blank: never after character/parenthetical/scene heading. */
+/**
+ * Trailing blank after an element.
+ * Knives Out leaves one blank line under a scene heading before the action.
+ * Character cues and parentheticals stay tight with the speech that follows.
+ */
 function trailingBlankAfter(type: BlockType): boolean {
   return (
+    type === "scene_heading" ||
     type === "action" ||
     type === "dialogue" ||
     type === "transition" ||

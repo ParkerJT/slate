@@ -100,8 +100,9 @@
 .slate-script h3,
 .slate-script .scene-heading {
   text-transform: uppercase;
-  font-weight: 700;
+  font-weight: 400;
   margin-top: 2em;
+  margin-bottom: var(--slate-para-gap);
   page-break-after: avoid;
   break-after: avoid-page;
   page-break-inside: avoid;

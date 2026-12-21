@@ -23,13 +23,17 @@ function pdfLiteralText(bytes: Uint8Array): string {
   const buf = Buffer.from(bytes);
   const latin = buf.toString("latin1");
   const chunks: string[] = [latin];
-  const re = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  // Use the declared stream length. A compressed page can contain the
+  // bytes "endstream", which a delimiter scan would cut short.
+  const re = /\/Length\s+(\d+)[\s\S]*?stream\r?\n/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(latin))) {
+    const start = m.index + m[0].length;
+    const slice = buf.subarray(start, start + Number(m[1]));
     try {
-      chunks.push(inflateSync(Buffer.from(m[1], "latin1")).toString("latin1"));
+      chunks.push(inflateSync(slice).toString("latin1"));
     } catch {
-      chunks.push(m[1]);
+      chunks.push(slice.toString("latin1"));
     }
   }
   return chunks.join("\n");
@@ -62,6 +66,21 @@ describe("shared pagination", () => {
 
   it("places character cues at the Barbie 3.5 inch indent", () => {
     expect(INDENT_FROM_LEFT_PT.character).toBe(252);
+  });
+
+  it("leaves a blank line under a scene heading before the action", () => {
+    const doc = fountainToDocument(
+      "INT. ROOM - DAY\n\nA lamp clicks on.\n\nADA\nHello.\n",
+    );
+    const pages = paginateBlocks(doc.blocks, { includeNotes: false });
+    const lines = pages[0].lines;
+    const sceneAt = lines.findIndex(
+      (line) => line.type === "scene_heading" && !line.blank,
+    );
+    expect(sceneAt).toBeGreaterThanOrEqual(0);
+    expect(lines[sceneAt + 1]?.blank).toBe(true);
+    expect(lines[sceneAt + 2]?.type).toBe("action");
+    expect(lines[sceneAt + 2]?.blank).toBeFalsy();
   });
 
   it("splits long dialogue with MORE and CONT'D", () => {
@@ -145,6 +164,15 @@ describe("offline PDF bytes", () => {
     const plain = pdfLiteralText(noTitle);
     expect(plain).toContain("<312E>");
     expect(plain).toMatch(/525\.6 747 Tm/);
+  });
+
+  it("draws script scene headings and character cues in regular Courier", async () => {
+    const bytes = await buildPdfBytes(
+      "INT. ROOM - DAY\n\nA lamp clicks on.\n\nADA\nHello.\n",
+    );
+    const text = pdfLiteralText(bytes);
+    expect(text).toContain("Courier");
+    expect(text).not.toMatch(/Courier-Bold/);
   });
 
   it("writes MORE and dual-dialogue columns into the PDF", async () => {
