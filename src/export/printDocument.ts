@@ -93,7 +93,7 @@ export const PRINT_SCREENPLAY_CSS = `
     width: 6in;
   }
   .slate-script .character {
-    margin-left: 2.2in;
+    margin-left: 2in;
     width: 4in;
     text-transform: uppercase;
     page-break-after: avoid;

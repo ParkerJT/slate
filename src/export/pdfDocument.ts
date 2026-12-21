@@ -17,7 +17,7 @@ import {
   PAGE,
   pageNumberBaselineY,
   paginateBlocks,
-  stripDualCaret,
+  DUAL,
   titlePageHasContent,
   type PageLine,
 } from "./pagination";
@@ -137,6 +137,19 @@ function drawTitlePage(
 }
 
 function lineX(line: PageLine): number {
+  if (line.role === "more" || line.role === "contd") {
+    return INDENT_FROM_LEFT_PT.character;
+  }
+  if (line.column === "left") {
+    if (line.type === "parenthetical") return DUAL.leftParenX;
+    if (line.type === "character") return DUAL.leftCenterX;
+    return DUAL.leftDialogueX;
+  }
+  if (line.column === "right") {
+    if (line.type === "parenthetical") return DUAL.rightParenX;
+    if (line.type === "character") return DUAL.rightCenterX;
+    return DUAL.rightDialogueX;
+  }
   if (line.type === "transition") {
     // Right-align within the right margin
     return PAGE.widthPt - PAGE.marginRightPt;
@@ -166,27 +179,38 @@ function drawScriptPage(
     pageNumberBaselineY(),
   );
 
-  let y = firstLineBaselineY();
-  for (const line of lines) {
+  const slots = new Map<number, PageLine[]>();
+  let maxSlot = -1;
+  lines.forEach((line, index) => {
+    const slot = line.slot ?? index;
+    const bucket = slots.get(slot) ?? [];
+    bucket.push(line);
+    slots.set(slot, bucket);
+    if (slot > maxSlot) maxSlot = slot;
+  });
+
+  for (let slot = 0; slot <= maxSlot; slot++) {
+    const y = firstLineBaselineY() - slot * PAGE.lineHeightPt;
     if (y < PAGE.marginBottomPt) break;
-    if (line.blank || !line.text) {
-      y -= PAGE.lineHeightPt;
-      continue;
+    for (const line of slots.get(slot) ?? []) {
+      if (line.blank || !line.text) continue;
+      const f =
+        line.type === "scene_heading" || line.type === "character"
+          ? bold
+          : line.type === "parenthetical"
+            ? italic
+            : font;
+      const safe = sanitizePdfText(line.text);
+      let x = lineX(line);
+      if (line.column && line.type === "character") {
+        const tw = f.widthOfTextAtSize(safe, PAGE.fontSizePt);
+        x -= tw / 2;
+      } else if (line.type === "transition" || line.type === "centered") {
+        const tw = f.widthOfTextAtSize(safe, PAGE.fontSizePt);
+        x = line.type === "centered" ? x - tw / 2 : x - tw;
+      }
+      drawText(page, f, safe, x, y);
     }
-    const f =
-      line.type === "scene_heading" || line.type === "character"
-        ? bold
-        : line.type === "parenthetical"
-          ? italic
-          : font;
-    const safe = sanitizePdfText(line.text);
-    let x = lineX(line);
-    if (line.type === "transition" || line.type === "centered") {
-      const tw = f.widthOfTextAtSize(safe, PAGE.fontSizePt);
-      x = line.type === "centered" ? x - tw / 2 : x - tw;
-    }
-    drawText(page, f, safe, x, y);
-    y -= PAGE.lineHeightPt;
   }
 }
 
@@ -213,14 +237,7 @@ export async function buildPdfFromDocument(
     drawTitlePage(pdf, font, bold, doc.titlePage);
   }
 
-  const body = blocksForPdf(doc.blocks, includeNotes).map((b) => {
-    if (b.type === "character") {
-      const { text } = stripDualCaret(b.text);
-      return { ...b, text };
-    }
-    return b;
-  });
-
+  const body = blocksForPdf(doc.blocks, includeNotes);
   const pages = paginateBlocks(body, { includeNotes });
   let scriptPageNum = 1;
   for (const page of pages) {
@@ -248,6 +265,6 @@ export async function buildPdfBytes(
 export function pdfPageCountFromDocument(doc: ScreenplayDocument): number {
   const hasTitle = titlePageHasContent(doc.titlePage);
   const body = blocksForPdf(doc.blocks, false);
-  const script = Math.max(1, paginateBlocks(body).length);
+  const script = Math.max(1, paginateBlocks(body, { includeNotes: false }).length);
   return hasTitle ? script + 1 : script;
 }

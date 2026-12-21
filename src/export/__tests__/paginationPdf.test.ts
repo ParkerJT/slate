@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { fountainToDocument } from "../../editor/document";
 import {
   countDocumentPages,
+  INDENT_FROM_LEFT_PT,
   PAGE,
   paginateBlocks,
   paginateBlocksForEditor,
@@ -58,6 +59,50 @@ describe("shared pagination", () => {
     expect(total).toBeLessThanOrEqual(96);
     expect(pdfPageCountFromDocument(doc)).toBe(total);
   });
+
+  it("places character cues at the Barbie 3.5 inch indent", () => {
+    expect(INDENT_FROM_LEFT_PT.character).toBe(252);
+  });
+
+  it("splits long dialogue with MORE and CONT'D", () => {
+    const filler = Array.from({ length: 40 }, (_, i) => `Beat ${i} walks through the room.`).join("\n\n");
+    const speech = Array.from({ length: 280 }, (_, i) => `Word${i}`).join(" ");
+    const src = `INT. ROOM - DAY\n\n${filler}\n\nADA\n${speech}\n`;
+    const doc = fountainToDocument(src);
+    const pages = paginateBlocks(doc.blocks, { includeNotes: false });
+    expect(pages.length).toBeGreaterThan(1);
+    const all = pages.flatMap((page) => page.lines.map((l) => l.text));
+    expect(all).toContain("(MORE)");
+    expect(all.some((t) => t.includes("(CONT'D)"))).toBe(true);
+    const editorPages = paginateBlocksForEditor(doc.blocks);
+    expect(editorPages.length).toBe(pages.length);
+    expect(
+      editorPages.some((page) => page.items.some((item) => item.kind === "more")),
+    ).toBe(true);
+    const opening = editorPages
+      .flatMap((page) => page.items)
+      .find((item) => item.kind === "block" && item.block.type === "dialogue");
+    expect(opening?.kind).toBe("block");
+    if (opening?.kind === "block") {
+      expect(opening.displayText).toBeTruthy();
+      expect(opening.remainder).toBeTruthy();
+      expect(opening.displayText).not.toBe(opening.block.text);
+    }
+  });
+
+  it("lays dual dialogue as a side-by-side pair", () => {
+    const src = `INT. ROOM - DAY\n\nMAYA^\nHello there.\n\nJULES\nHi back.\n`;
+    const doc = fountainToDocument(src);
+    const pages = paginateBlocks(doc.blocks, { includeNotes: false });
+    const dualLines = pages[0].lines.filter((l) => l.column);
+    expect(dualLines.some((l) => l.column === "left")).toBe(true);
+    expect(dualLines.some((l) => l.column === "right")).toBe(true);
+    const leftSlot = dualLines.find((l) => l.column === "left")?.slot;
+    const rightSlot = dualLines.find((l) => l.column === "right")?.slot;
+    expect(leftSlot).toBe(rightSlot);
+    const editor = paginateBlocksForEditor(doc.blocks);
+    expect(editor[0].items.some((item) => item.kind === "dual")).toBe(true);
+  });
 });
 
 describe("offline PDF bytes", () => {
@@ -100,6 +145,25 @@ describe("offline PDF bytes", () => {
     const plain = pdfLiteralText(noTitle);
     expect(plain).toContain("<312E>");
     expect(plain).toMatch(/525\.6 747 Tm/);
+  });
+
+  it("writes MORE and dual-dialogue columns into the PDF", async () => {
+    const filler = Array.from({ length: 40 }, (_, i) => `Beat ${i} walks through the room.`).join("\n\n");
+    const long = Array.from({ length: 280 }, (_, i) => `Word${i}`).join(" ");
+    const split = pdfLiteralText(
+      await buildPdfBytes(`INT. ROOM - DAY\n\n${filler}\n\nADA\n${long}\n`),
+    );
+    // (MORE) is its own pdf-lib hex string. (CONT'D) is inside "ADA (CONT'D)".
+    expect(split).toContain("<284D4F524529>");
+    expect(split).toContain("28434F4E54274429");
+
+    const dual = pdfLiteralText(
+      await buildPdfBytes(
+        "INT. ROOM - DAY\n\nMAYA^\nHello there.\n\nJULES\nHi back.\n",
+      ),
+    );
+    expect(dual).toMatch(/108(?:\.0)? /);
+    expect(dual).toMatch(/332(?:\.0)? /);
   });
 
   it("survives unencodable Unicode via sanitize", async () => {
