@@ -8,9 +8,9 @@
   --slate-page-height: 11in;
   --slate-margin-left: 1.5in;
   --slate-margin-right: 1in;
-  /* 0.5" vertical margins → 60 lines at 12pt (shared with PDF pagination) */
-  --slate-margin-top: 0.5in;
-  --slate-margin-bottom: 0.5in;
+  /* 1" vertical margins → 54 lines at 12pt (shared with PDF pagination) */
+  --slate-margin-top: 1in;
+  --slate-margin-bottom: 1in;
   --slate-script-font: "Courier Prime", "Courier New", Courier, monospace;
   --slate-script-size: 12pt;
   /* Eye comfort: slightly taller than classic 1.0; PDF pagination stays char-based */
@@ -54,7 +54,7 @@
 .slate-page-number {
   position: absolute;
   top: 0.5in;
-  right: 0.75in;
+  right: 1in;
   font-family: var(--slate-script-font);
   font-size: 12pt;
 }
@@ -249,5 +249,5 @@
 
 @page {
   size: Letter;
-  margin: 1in 1in 1.1in 1.5in;
+  margin: 1in 1in 1in 1.5in;
 }

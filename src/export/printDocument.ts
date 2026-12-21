@@ -10,19 +10,16 @@ import type { TitlePageMeta } from "../fountain/types";
 import { savePdfFile } from "../shell/fileIo";
 import { buildPdfBytes } from "./pdfDocument";
 
-/** Shared print/PDF screenplay CSS — US Letter industry-ish margins + orphan rules. */
+/** Shared print/PDF screenplay CSS — US Letter industry margins + orphan rules. */
 export const PRINT_SCREENPLAY_CSS = `
   @page {
     size: Letter;
-    margin: 0.5in 1in 0.5in 1.5in;
+    margin: 1in 1in 1in 1.5in;
     @top-right {
       content: counter(page) ".";
       font-family: "Courier Prime", "Courier New", Courier, monospace;
       font-size: 12pt;
     }
-  }
-  @page :first {
-    @top-right { content: none; }
   }
   * { box-sizing: border-box; }
   body {

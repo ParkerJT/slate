@@ -3,9 +3,12 @@ import type { Block, BlockType } from "../editor/document";
 /**
  * Shared screenplay pagination — used by the WYSIWYG page breaks and PDF export.
  *
- * Geometry (US Letter): left 1.5" / right 1" / top–bottom 0.5" → 60 lines at 12pt.
- * Calibrated on Accidentally On Purpose toward Writer Solo (~80 pages);
- * Final Draft reports ~89 on the same script (stricter ~54-line pages).
+ * Geometry (US Letter), matched to Final Draft / Barbie 2023 reference:
+ * left 1.5" / right 1" / top 1" to body / bottom 1" → 54 lines at 12pt.
+ * Page number sits on a 0.5" baseline from the top, right-aligned to the 1" margin.
+ *
+ * Accidentally On Purpose lands near Final Draft (~89). Writer Solo (~80) used
+ * the previous 60-line / 0.5" vertical layout.
  */
 
 export const PAGE = {
@@ -13,11 +16,26 @@ export const PAGE = {
   heightPt: 792, // 11in
   marginLeftPt: 108, // 1.5in
   marginRightPt: 72, // 1in
-  marginTopPt: 36, // 0.5in
-  marginBottomPt: 36, // 0.5in
+  marginTopPt: 72, // 1in to body
+  marginBottomPt: 72, // 1in
   fontSizePt: 12,
-  linesPerPage: 60,
+  lineHeightPt: 12,
+  linesPerPage: 54,
+  /** Courier 12pt baseline; glyph top lands near 0.5" (Barbie / FD). */
+  pageNumberBaselineFromTopPt: 45,
+  /** Courier 12pt baseline; glyph top lands near 1.0" (Barbie / FD). */
+  firstLineBaselineFromTopPt: 81,
 } as const;
+
+/** PDF user-space y of the first body baseline. */
+export function firstLineBaselineY(): number {
+  return PAGE.heightPt - PAGE.firstLineBaselineFromTopPt;
+}
+
+/** PDF user-space y of the page-number baseline. */
+export function pageNumberBaselineY(): number {
+  return PAGE.heightPt - PAGE.pageNumberBaselineFromTopPt;
+}
 
 /** Characters per line at 10 CPI Courier for each element column width. */
 export const WRAP_WIDTH: Record<BlockType, number> = {

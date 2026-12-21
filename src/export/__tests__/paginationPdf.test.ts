@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { fountainToDocument } from "../../editor/document";
 import {
   countDocumentPages,
+  PAGE,
   paginateBlocks,
   paginateBlocksForEditor,
   wrapText,
@@ -14,6 +15,24 @@ import {
   pdfPageCountFromDocument,
   sanitizePdfText,
 } from "../pdfDocument";
+import { inflateSync } from "node:zlib";
+
+/** Best-effort extract of literal strings from pdf-lib content streams. */
+function pdfLiteralText(bytes: Uint8Array): string {
+  const buf = Buffer.from(bytes);
+  const latin = buf.toString("latin1");
+  const chunks: string[] = [latin];
+  const re = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(latin))) {
+    try {
+      chunks.push(inflateSync(Buffer.from(m[1], "latin1")).toString("latin1"));
+    } catch {
+      chunks.push(m[1]);
+    }
+  }
+  return chunks.join("\n");
+}
 
 const AOP = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -32,9 +51,11 @@ describe("shared pagination", () => {
     const pdfPages = paginateBlocks(doc.blocks, { includeNotes: false }).length;
     expect(editorPages).toBe(pdfPages);
     const total = countDocumentPages(doc.blocks, doc.titlePage);
-    // Calibrated near Writer Solo (~80); Final Draft ~89 on this script.
-    expect(total).toBeGreaterThanOrEqual(75);
-    expect(total).toBeLessThanOrEqual(95);
+    // 54-line industry pages: near Final Draft (~89). Writer Solo (~80)
+    // matched the previous 60-line / 0.5" layout.
+    expect(PAGE.linesPerPage).toBe(54);
+    expect(total).toBeGreaterThanOrEqual(84);
+    expect(total).toBeLessThanOrEqual(96);
     expect(pdfPageCountFromDocument(doc)).toBe(total);
   });
 });
@@ -61,6 +82,24 @@ describe("offline PDF bytes", () => {
     );
     expect(String.fromCharCode(...titleOnly.slice(0, 5))).toBe("%PDF-");
     expect(titleOnly.byteLength).toBeGreaterThan(100);
+  });
+
+  it("numbers script page 1 and keeps the title page unnumbered", async () => {
+    const withTitle = await buildPdfBytes(
+      "Title: Hello\nAuthor: Ada\n\nINT. ROOM - DAY\n\nAction here.\n\nADA\nHi.\n",
+    );
+    const titled = pdfLiteralText(withTitle);
+    // pdf-lib writes "1." as hex 312E at the page-number baseline (y=747).
+    expect(titled).toContain("<312E>");
+    expect(titled).toMatch(/525\.6 747 Tm/);
+    expect(titled).toMatch(/108 711 Tm/);
+
+    const noTitle = await buildPdfBytes(
+      "INT. ROOM - DAY\n\nAction here.\n\nADA\nHi.\n",
+    );
+    const plain = pdfLiteralText(noTitle);
+    expect(plain).toContain("<312E>");
+    expect(plain).toMatch(/525\.6 747 Tm/);
   });
 
   it("survives unencodable Unicode via sanitize", async () => {

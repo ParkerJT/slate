@@ -832,11 +832,9 @@ export function WysiwygEditor({
                 className="slate-page slate-page--editable mb-6"
                 data-page={pageIndex + 1}
               >
-                {pageIndex > 0 ? (
-                  <div className="slate-page-number" aria-hidden>
-                    {pageIndex + 1}
-                  </div>
-                ) : null}
+                <div className="slate-page-number" aria-hidden>
+                  {pageIndex + 1}
+                </div>
                 <div className="slate-script">
                   {pageBlocks.map(({ block, index }) => (
                     <BlockEditor
