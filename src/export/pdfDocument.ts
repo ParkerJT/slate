@@ -12,10 +12,12 @@ import {
 } from "../editor/document";
 import type { TitlePageMeta } from "../fountain/types";
 import {
+  firstLineBaselineY,
   INDENT_FROM_LEFT_PT,
   PAGE,
+  pageNumberBaselineY,
   paginateBlocks,
-  stripDualCaret,
+  DUAL,
   titlePageHasContent,
   type PageLine,
 } from "./pagination";
@@ -135,6 +137,19 @@ function drawTitlePage(
 }
 
 function lineX(line: PageLine): number {
+  if (line.role === "more" || line.role === "contd") {
+    return INDENT_FROM_LEFT_PT.character;
+  }
+  if (line.column === "left") {
+    if (line.type === "parenthetical") return DUAL.leftParenX;
+    if (line.type === "character") return DUAL.leftCenterX;
+    return DUAL.leftDialogueX;
+  }
+  if (line.column === "right") {
+    if (line.type === "parenthetical") return DUAL.rightParenX;
+    if (line.type === "character") return DUAL.rightCenterX;
+    return DUAL.rightDialogueX;
+  }
   if (line.type === "transition") {
     // Right-align within the right margin
     return PAGE.widthPt - PAGE.marginRightPt;
@@ -149,40 +164,53 @@ function drawScriptPage(
   pdf: PDFDocument,
   font: PDFFont,
   bold: PDFFont,
+  italic: PDFFont,
   lines: PageLine[],
   pageNumber: number,
-  showNumber: boolean,
 ) {
   const page = pdf.addPage([PAGE.widthPt, PAGE.heightPt]);
-  if (showNumber) {
-    const label = `${pageNumber}.`;
-    const w = font.widthOfTextAtSize(label, PAGE.fontSizePt);
-    drawText(
-      page,
-      font,
-      label,
-      PAGE.widthPt - PAGE.marginRightPt - w,
-      PAGE.heightPt - 0.5 * 72,
-    );
-  }
+  const label = `${pageNumber}.`;
+  const w = font.widthOfTextAtSize(label, PAGE.fontSizePt);
+  drawText(
+    page,
+    font,
+    label,
+    PAGE.widthPt - PAGE.marginRightPt - w,
+    pageNumberBaselineY(),
+  );
 
-  let y = PAGE.heightPt - PAGE.marginTopPt - PAGE.fontSizePt;
-  for (const line of lines) {
+  const slots = new Map<number, PageLine[]>();
+  let maxSlot = -1;
+  lines.forEach((line, index) => {
+    const slot = line.slot ?? index;
+    const bucket = slots.get(slot) ?? [];
+    bucket.push(line);
+    slots.set(slot, bucket);
+    if (slot > maxSlot) maxSlot = slot;
+  });
+
+  for (let slot = 0; slot <= maxSlot; slot++) {
+    const y = firstLineBaselineY() - slot * PAGE.lineHeightPt;
     if (y < PAGE.marginBottomPt) break;
-    if (line.blank || !line.text) {
-      y -= PAGE.fontSizePt;
-      continue;
+    for (const line of slots.get(slot) ?? []) {
+      if (line.blank || !line.text) continue;
+      const f =
+        line.type === "scene_heading" || line.type === "character"
+          ? bold
+          : line.type === "parenthetical"
+            ? italic
+            : font;
+      const safe = sanitizePdfText(line.text);
+      let x = lineX(line);
+      if (line.column && line.type === "character") {
+        const tw = f.widthOfTextAtSize(safe, PAGE.fontSizePt);
+        x -= tw / 2;
+      } else if (line.type === "transition" || line.type === "centered") {
+        const tw = f.widthOfTextAtSize(safe, PAGE.fontSizePt);
+        x = line.type === "centered" ? x - tw / 2 : x - tw;
+      }
+      drawText(page, f, safe, x, y);
     }
-    const f =
-      line.type === "scene_heading" || line.type === "character" ? bold : font;
-    const safe = sanitizePdfText(line.text);
-    let x = lineX(line);
-    if (line.type === "transition" || line.type === "centered") {
-      const w = f.widthOfTextAtSize(safe, PAGE.fontSizePt);
-      x = line.type === "centered" ? x - w / 2 : x - w;
-    }
-    drawText(page, f, safe, x, y);
-    y -= PAGE.fontSizePt;
   }
 }
 
@@ -203,30 +231,17 @@ export async function buildPdfFromDocument(
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Courier);
   const bold = await pdf.embedFont(StandardFonts.CourierBold);
+  const italic = await pdf.embedFont(StandardFonts.CourierOblique);
 
   if (titlePageHasContent(doc.titlePage)) {
     drawTitlePage(pdf, font, bold, doc.titlePage);
   }
 
-  const body = blocksForPdf(doc.blocks, includeNotes).map((b) => {
-    if (b.type === "character") {
-      const { text } = stripDualCaret(b.text);
-      return { ...b, text };
-    }
-    return b;
-  });
-
+  const body = blocksForPdf(doc.blocks, includeNotes);
   const pages = paginateBlocks(body, { includeNotes });
   let scriptPageNum = 1;
   for (const page of pages) {
-    drawScriptPage(
-      pdf,
-      font,
-      bold,
-      page.lines,
-      scriptPageNum,
-      scriptPageNum > 1,
-    );
+    drawScriptPage(pdf, font, bold, italic, page.lines, scriptPageNum);
     scriptPageNum += 1;
   }
 
@@ -250,6 +265,6 @@ export async function buildPdfBytes(
 export function pdfPageCountFromDocument(doc: ScreenplayDocument): number {
   const hasTitle = titlePageHasContent(doc.titlePage);
   const body = blocksForPdf(doc.blocks, false);
-  const script = Math.max(1, paginateBlocks(body).length);
+  const script = Math.max(1, paginateBlocks(body, { includeNotes: false }).length);
   return hasTitle ? script + 1 : script;
 }

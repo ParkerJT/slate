@@ -53,10 +53,66 @@
 }
 
 .slate-block--character {
-  margin-left: 2.2in;
+  margin-left: 2in;
   width: 4in;
   text-transform: uppercase;
   font-weight: 600;
+}
+
+.slate-dual {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 0.2in;
+  width: 6in;
+  margin: 0 0 var(--slate-para-gap, 1.12em);
+}
+
+.slate-dual-col .slate-block--character,
+.slate-dual-col .slate-block--dialogue,
+.slate-dual-col .slate-block--parenthetical {
+  margin-left: 0;
+  width: auto;
+}
+
+.slate-dual-col .slate-block--character {
+  text-align: center;
+}
+
+.slate-dual-col .slate-block--parenthetical {
+  margin-left: 0.25in;
+}
+
+.slate-block--dialogue:has(+ .slate-more),
+.slate-continuation:has(+ .slate-more) {
+  margin-bottom: 0;
+}
+
+.slate-more,
+.slate-contd {
+  font-family: var(--slate-script-font);
+  font-size: 12pt;
+  line-height: var(--slate-line-height, 1.14);
+  margin: 0;
+}
+
+.slate-more {
+  margin-left: 2in;
+}
+
+.slate-contd {
+  margin-left: 2in;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.slate-continuation {
+  display: block;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
 }
 
 .slate-block--dialogue {

@@ -65,6 +65,22 @@ function editableText(el: HTMLElement | null | undefined, fallback: string) {
   return raw.replace(/\u00a0/g, " ").replace(/\n/g, "").trimEnd();
 }
 
+/** Split dialogue shows only the opening; keep the remainder when committing. */
+function fullEditableText(el: HTMLElement | null | undefined, fallback: string) {
+  const shown = editableText(el, fallback);
+  const remainder = el?.dataset.splitRemainder?.trim();
+  let text = remainder ? `${shown} ${remainder}`.trim() : shown;
+  if (/\^\s*$/.test(fallback) && !/\^\s*$/.test(text)) {
+    text = `${text.trimEnd()}^`;
+  }
+  return text;
+}
+
+function mergedSplitText(shown: string, remainder?: string) {
+  if (!remainder) return shown;
+  return `${shown} ${remainder}`.trim();
+}
+
 function isEmptyEditable(
   el: HTMLElement | null | undefined,
   fallback: string,
@@ -109,6 +125,8 @@ export function WysiwygEditor({
   const blocksRef = useRef<Block[]>(initial.blocks);
   const titlePageRef = useRef<TitlePageMeta>(initial.titlePage);
   const blockRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  /** Remainder frozen while a split block is focused, so reflow cannot duplicate it. */
+  const splitRemainderRef = useRef<Map<string, string>>(new Map());
   const rawRef = useRef<ReactCodeMirrorRef | null>(null);
   const skipNextSourceSync = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -222,6 +240,12 @@ export function WysiwygEditor({
       typingFlushTimer.current = null;
     }
     if (!typingActiveRef.current) return;
+    const focusedSplit = [...splitRemainderRef.current.keys()].some(
+      (id) => blockRefs.current.get(id) === document.activeElement,
+    );
+    // Hold the page break until blur so the focused opening and the
+    // continuation do not both show the newly typed words.
+    if (focusedSplit) return;
     typingActiveRef.current = false;
     const next = blocksRef.current;
     const title = titlePageRef.current;
@@ -436,7 +460,7 @@ export function WysiwygEditor({
       const direction = e.shiftKey ? -1 : 1;
       const type = cycleBlockType(block.type, direction);
       const el = blockRefs.current.get(block.id);
-      const text = editableText(el, block.text);
+      const text = fullEditableText(el, block.text);
       const next = live.map((b, i) =>
         i === index
           ? { ...b, type, text: formatTextForType(text, type) }
@@ -449,7 +473,7 @@ export function WysiwygEditor({
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       const el = blockRefs.current.get(block.id);
-      const text = editableText(el, block.text);
+      const text = fullEditableText(el, block.text);
       const flushed = live.map((b, i) =>
         i === index ? { ...b, text } : b,
       );
@@ -469,7 +493,7 @@ export function WysiwygEditor({
 
     if (e.key === "Backspace") {
       const el = blockRefs.current.get(block.id);
-      if (isEmptyEditable(el, block.text) && live.length > 1) {
+      if (isEmptyEditable(el, block.text) && !el?.dataset.splitRemainder && live.length > 1) {
         e.preventDefault();
         const next = live.filter((_, i) => i !== index);
         const focus = next[Math.max(0, index - 1)]?.id;
@@ -489,7 +513,7 @@ export function WysiwygEditor({
       ];
       const type = types[Number(e.key) - 1];
       const el = blockRefs.current.get(block.id);
-      const text = editableText(el, block.text);
+      const text = fullEditableText(el, block.text);
       const next = live.map((b, i) =>
         i === index
           ? { ...b, type, text: formatTextForType(text, type) }
@@ -826,70 +850,161 @@ export function WysiwygEditor({
                 : undefined
             }
           >
-            {pages.map((pageBlocks, pageIndex) => (
+            {pages.map((page, pageIndex) => (
               <section
                 key={pageIndex}
                 className="slate-page slate-page--editable mb-6"
                 data-page={pageIndex + 1}
               >
-                {pageIndex > 0 ? (
-                  <div className="slate-page-number" aria-hidden>
-                    {pageIndex + 1}
-                  </div>
-                ) : null}
+                <div className="slate-page-number" aria-hidden>
+                  {pageIndex + 1}
+                </div>
                 <div className="slate-script">
-                  {pageBlocks.map(({ block, index }) => (
-                    <BlockEditor
-                      key={block.id}
-                      block={block}
-                      active={activeBlockId === block.id}
-                      selected={selectedIds.has(block.id)}
-                      accentColor={
-                        colorsEnabled && block.type === "character"
-                          ? colorForCharacter(block.text, characterColors)
-                          : undefined
-                      }
-                      inputRef={(el) => {
-                        if (el) blockRefs.current.set(block.id, el);
-                        else blockRefs.current.delete(block.id);
-                      }}
-                      onFocus={() => {
-                        onActiveBlockIdChange?.(block.id);
-                        if (typewriterRef.current) {
-                          requestAnimationFrame(() => keepEyeLine(block.id));
+                  {page.items.map((item, itemIndex) => {
+                    const renderBlock = (
+                      block: Block,
+                      index: number,
+                      split?: { displayText?: string; remainder?: string },
+                    ) => (
+                      <BlockEditor
+                        key={block.id}
+                        block={block}
+                        displayText={
+                          split?.displayText ??
+                          (block.type === "character" && /\^\s*$/.test(block.text)
+                            ? block.text.replace(/\^\s*$/, "").trimEnd()
+                            : undefined)
                         }
-                      }}
-                      onMouseDown={(e) => onBlockMouseDown(e, block.id)}
-                      onMouseEnter={() => onBlockMouseEnter(block.id)}
-                      onInput={(text) => {
-                        // Native contentEditable owns the caret. Patch ref only;
-                        // flushBlocks/emit/paginate after idle (see scheduleTypingFlush).
-                        blocksRef.current = blocksRef.current.map((b) =>
-                          b.id === block.id ? { ...b, text } : b,
-                        );
-                        scheduleTypingFlush();
-                        if (typewriterRef.current) {
-                          requestAnimationFrame(() => keepEyeLine(block.id));
+                        remainder={split?.remainder}
+                        active={activeBlockId === block.id}
+                        selected={selectedIds.has(block.id)}
+                        accentColor={
+                          colorsEnabled && block.type === "character"
+                            ? colorForCharacter(block.text, characterColors)
+                            : undefined
                         }
-                      }}
-                      onBlurFlush={() => flushTyping()}
-                      onKeyDown={(e) => {
-                        // Structural keys need latest text before commit.
-                        if (
-                          e.key === "Enter" ||
-                          e.key === "Tab" ||
-                          ((e.metaKey || e.ctrlKey) &&
-                            (e.key === "z" ||
-                              e.key === "y" ||
-                              (e.key >= "1" && e.key <= "6")))
-                        ) {
+                        inputRef={(el) => {
+                          if (el) blockRefs.current.set(block.id, el);
+                          else blockRefs.current.delete(block.id);
+                        }}
+                        onFocus={() => {
+                          if (split?.remainder) {
+                            splitRemainderRef.current.set(block.id, split.remainder);
+                          } else {
+                            splitRemainderRef.current.delete(block.id);
+                          }
+                          onActiveBlockIdChange?.(block.id);
+                          if (typewriterRef.current) {
+                            requestAnimationFrame(() => keepEyeLine(block.id));
+                          }
+                        }}
+                        onMouseDown={(e) => onBlockMouseDown(e, block.id)}
+                        onMouseEnter={() => onBlockMouseEnter(block.id)}
+                        onInput={(text) => {
+                          const remainder =
+                            splitRemainderRef.current.get(block.id) ??
+                            split?.remainder;
+                          let nextText = mergedSplitText(text, remainder);
+                          if (
+                            block.type === "character" &&
+                            /\^\s*$/.test(block.text) &&
+                            !/\^\s*$/.test(nextText)
+                          ) {
+                            nextText = `${nextText.trimEnd()}^`;
+                          }
+                          blocksRef.current = blocksRef.current.map((b) =>
+                            b.id === block.id ? { ...b, text: nextText } : b,
+                          );
+                          scheduleTypingFlush();
+                          if (typewriterRef.current) {
+                            requestAnimationFrame(() => keepEyeLine(block.id));
+                          }
+                        }}
+                        onBlurFlush={() => {
                           flushTyping();
-                        }
-                        onBlockKeyDown(e, index);
-                      }}
-                    />
-                  ))}
-                  {pageBlocks.length === 0 ? (
+                          splitRemainderRef.current.delete(block.id);
+                        }}
+                        onKeyDown={(e) => {
+                          if (
+                            e.key === "Enter" ||
+                            e.key === "Tab" ||
+                            ((e.metaKey || e.ctrlKey) &&
+                              (e.key === "z" ||
+                                e.key === "y" ||
+                                (e.key >= "1" && e.key <= "6")))
+                          ) {
+                            flushTyping();
+                          }
+                          onBlockKeyDown(e, index);
+                        }}
+                      />
+                    );
+
+                    if (item.kind === "block") {
+                      return renderBlock(item.block, item.index, {
+                        displayText: item.displayText,
+                        remainder: item.remainder,
+                      });
+                    }
+                    if (item.kind === "dual") {
+                      return (
+                        <div
+                          key={`dual-${item.left[0]?.block.id ?? itemIndex}`}
+                          className="slate-dual"
+                        >
+                          <div className="slate-dual-col">
+                            {item.left.map(({ block, index }) =>
+                              renderBlock(block, index),
+                            )}
+                          </div>
+                          <div className="slate-dual-col">
+                            {item.right.map(({ block, index }) =>
+                              renderBlock(block, index),
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+                    if (item.kind === "more") {
+                      return (
+                        <div
+                          key={`more-${pageIndex}-${itemIndex}`}
+                          className="slate-more"
+                          aria-hidden
+                        >
+                          (MORE)
+                        </div>
+                      );
+                    }
+                    if (item.kind === "contd") {
+                      return (
+                        <div
+                          key={`contd-${item.blockId}-${pageIndex}`}
+                          className="slate-contd"
+                          aria-hidden
+                        >
+                          {item.name}
+                        </div>
+                      );
+                    }
+                    return (
+                      <button
+                        key={`cont-${item.block.id}-${pageIndex}`}
+                        type="button"
+                        className={`slate-continuation slate-block slate-block--${item.block.type}`}
+                        onClick={() => {
+                          onActiveBlockIdChange?.(item.block.id);
+                          blockRefs.current.get(item.block.id)?.focus();
+                          blockRefs.current
+                            .get(item.block.id)
+                            ?.scrollIntoView({ block: "center" });
+                        }}
+                      >
+                        {item.text}
+                      </button>
+                    );
+                  })}
+                  {page.items.length === 0 ? (
                     <button
                       type="button"
                       className="text-sm text-ink-muted"
@@ -937,6 +1052,8 @@ export function WysiwygEditor({
 
 const BlockEditor = memo(function BlockEditor({
   block,
+  displayText,
+  remainder,
   active,
   selected,
   accentColor,
@@ -949,6 +1066,8 @@ const BlockEditor = memo(function BlockEditor({
   onMouseEnter,
 }: {
   block: Block;
+  displayText?: string;
+  remainder?: string;
   active: boolean;
   selected: boolean;
   accentColor?: string;
@@ -960,6 +1079,7 @@ const BlockEditor = memo(function BlockEditor({
   onMouseDown: (e: ReactMouseEvent<HTMLDivElement>) => void;
   onMouseEnter: () => void;
 }) {
+  const shown = displayText ?? block.text;
   const className = [
     "slate-block",
     `slate-block--${block.type}`,
@@ -972,8 +1092,12 @@ const BlockEditor = memo(function BlockEditor({
   const refCb = (el: HTMLDivElement | null) => {
     inputRef(el);
     // Never clobber the focused editable — that fights the caret mid-keystroke.
-    if (el && document.activeElement !== el && el.innerText !== block.text) {
-      el.innerText = block.text;
+    if (el && document.activeElement !== el) {
+      if (remainder) el.dataset.splitRemainder = remainder;
+      else delete el.dataset.splitRemainder;
+    }
+    if (el && document.activeElement !== el && el.innerText !== shown) {
+      el.innerText = shown;
     }
   };
 
