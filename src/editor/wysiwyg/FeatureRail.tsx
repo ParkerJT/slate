@@ -81,7 +81,7 @@ export function FeatureRail({
   return (
     <aside
       className={[
-        "slate-chrome flex h-full shrink-0 flex-col border-r border-charcoal-600/60 bg-charcoal-950/90",
+        "slate-chrome slate-chrome-dim flex h-full shrink-0 flex-col border-r border-charcoal-600/60 bg-charcoal-950/90",
         expanded ? "w-44" : "w-12",
       ].join(" ")}
       aria-label="Features"

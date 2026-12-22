@@ -62,7 +62,6 @@ export default function App() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [findOpen, setFindOpen] = useState(false);
   const [titleOpen, setTitleOpen] = useState(false);
-  const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [scenesRequest, setScenesRequest] = useState(0);
   const [recents, setRecents] = useState<RecentFile[]>(() => loadRecents());
   const [error, setError] = useState<string | null>(null);
@@ -103,7 +102,6 @@ export default function App() {
     const tab = createTab({ title: "Untitled.fountain", content: "" });
     setTabs((prev) => [...prev, tab]);
     setActiveId(tab.id);
-    setActiveBlockId(null);
   }, []);
 
   const openFile = useCallback(async () => {
@@ -532,8 +530,6 @@ export default function App() {
             onChange={onEditorChange}
             findOpen={findOpen}
             onFindOpenChange={setFindOpen}
-            activeBlockId={activeBlockId}
-            onActiveBlockIdChange={setActiveBlockId}
             documentTitle={active.title}
             openScenesRequest={scenesRequest}
             onUndoRedoReady={onUndoRedoReady}

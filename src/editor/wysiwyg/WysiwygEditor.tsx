@@ -1,5 +1,6 @@
 import {
   memo,
+  startTransition,
   useCallback,
   useEffect,
   useMemo,
@@ -7,6 +8,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type MutableRefObject,
 } from "react";
 import {
   createBlock,
@@ -47,8 +49,6 @@ interface WysiwygEditorProps {
   onChange: (source: string) => void;
   findOpen?: boolean;
   onFindOpenChange?: (open: boolean) => void;
-  activeBlockId?: string | null;
-  onActiveBlockIdChange?: (id: string | null) => void;
   documentTitle?: string;
   /** External menu: open Scenes panel */
   openScenesRequest?: number;
@@ -58,6 +58,23 @@ interface WysiwygEditorProps {
 interface HistoryEntry {
   blocks: Block[];
   titlePage: TitlePageMeta;
+}
+
+interface BlockEditorApi {
+  setRef: (id: string, el: HTMLDivElement | null) => void;
+  focus: (id: string, remainder?: string) => void;
+  input: (
+    id: string,
+    text: string,
+    opts: { remainder?: string; block: Block },
+  ) => void;
+  blur: (id: string, text: string, opts: { remainder?: string; block: Block }) => void;
+  keyDown: (
+    e: ReactKeyboardEvent<HTMLDivElement>,
+    index: number,
+  ) => void;
+  mouseDown: (e: ReactMouseEvent<HTMLDivElement>, id: string) => void;
+  mouseEnter: (id: string) => void;
 }
 
 function editableText(el: HTMLElement | null | undefined, fallback: string) {
@@ -94,8 +111,6 @@ export function WysiwygEditor({
   onChange,
   findOpen = false,
   onFindOpenChange,
-  activeBlockId,
-  onActiveBlockIdChange,
   documentTitle,
   openScenesRequest = 0,
   onUndoRedoReady,
@@ -118,6 +133,7 @@ export function WysiwygEditor({
   );
   const [selectionText, setSelectionText] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const initial = useMemo(() => fountainToDocument(source), []);
   const [titlePage, setTitlePage] = useState<TitlePageMeta>(initial.titlePage);
   const [blocks, setBlocks] = useState<Block[]>(initial.blocks);
@@ -131,8 +147,14 @@ export function WysiwygEditor({
   const skipNextSourceSync = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const typewriterRef = useRef(typewriter);
+  const typingFlushTimer = useRef<number | null>(null);
+  const typingActiveRef = useRef(false);
+  const shelfOpenRef = useRef(shelfOpen);
+  const blockApiRef = useRef<BlockEditorApi>({} as BlockEditorApi);
   typewriterRef.current = typewriter;
-  blocksRef.current = blocks;
+  shelfOpenRef.current = shelfOpen;
+  // blocksRef is the live document. Do not copy React `blocks` back over it
+  // while a deferred flush is in flight — that would drop in-progress typing.
   titlePageRef.current = titlePage;
 
   const historyRef = useRef<HistoryEntry[]>([
@@ -144,24 +166,9 @@ export function WysiwygEditor({
     anchorId: string | null;
     dragging: boolean;
   }>({ anchorId: null, dragging: false });
-  const typingFlushTimer = useRef<number | null>(null);
-  const restChromeTimer = useRef<number | null>(null);
-  const typingActiveRef = useRef(false);
-
-  /** Dim chrome while typing; restore on idle (not Focus mode). */
-  const pulseRestChrome = useCallback(() => {
-    document.documentElement.classList.add("slate-resting");
-    if (restChromeTimer.current) window.clearTimeout(restChromeTimer.current);
-    restChromeTimer.current = window.setTimeout(() => {
-      document.documentElement.classList.remove("slate-resting");
-      restChromeTimer.current = null;
-    }, 1400);
-  }, []);
 
   useEffect(() => {
     return () => {
-      document.documentElement.classList.remove("slate-resting");
-      if (restChromeTimer.current) window.clearTimeout(restChromeTimer.current);
       if (typingFlushTimer.current) window.clearTimeout(typingFlushTimer.current);
     };
   }, []);
@@ -249,20 +256,22 @@ export function WysiwygEditor({
     typingActiveRef.current = false;
     const next = blocksRef.current;
     const title = titlePageRef.current;
-    setBlocks(next);
+    startTransition(() => {
+      setBlocks(next);
+    });
     emit(next, title);
     pushHistory(next, title);
   }, [emit, pushHistory]);
 
   const scheduleTypingFlush = useCallback(() => {
     typingActiveRef.current = true;
-    pulseRestChrome();
     if (typingFlushTimer.current) window.clearTimeout(typingFlushTimer.current);
+    // Longer than OS key-repeat delay so hold-Backspace never waits on paginate.
     typingFlushTimer.current = window.setTimeout(() => {
       typingFlushTimer.current = null;
       flushTyping();
-    }, 120);
-  }, [flushTyping, pulseRestChrome]);
+    }, 600);
+  }, [flushTyping]);
 
   const commit = useCallback(
     (nextBlocks: Block[], focusId?: string) => {
@@ -278,7 +287,7 @@ export function WysiwygEditor({
       emit(nextBlocks, title);
       setSelectedIds(new Set());
       if (focusId) {
-        onActiveBlockIdChange?.(focusId);
+        setActiveBlockId(focusId);
         queueMicrotask(() => {
           const el = blockRefs.current.get(focusId);
           if (el) {
@@ -292,7 +301,7 @@ export function WysiwygEditor({
         });
       }
     },
-    [emit, onActiveBlockIdChange, pushHistory],
+    [emit, pushHistory],
   );
 
   const applyHistory = useCallback(
@@ -381,7 +390,7 @@ export function WysiwygEditor({
   }, []);
 
   const jumpToBlock = (blockId: string) => {
-    onActiveBlockIdChange?.(blockId);
+    setActiveBlockId(blockId);
     setSelectedIds(new Set([blockId]));
     queueMicrotask(() => {
       const el = blockRefs.current.get(blockId);
@@ -565,12 +574,17 @@ export function WysiwygEditor({
 
   useEffect(() => {
     const onSel = () => {
-      const sel = window.getSelection()?.toString() ?? "";
-      setSelectionText(sel);
+      if (!shelfOpenRef.current) return;
+      setSelectionText(window.getSelection()?.toString() ?? "");
     };
     document.addEventListener("selectionchange", onSel);
     return () => document.removeEventListener("selectionchange", onSel);
   }, []);
+
+  useEffect(() => {
+    if (!shelfOpen) return;
+    setSelectionText(window.getSelection()?.toString() ?? "");
+  }, [shelfOpen]);
 
   const insertShelfText = (text: string) => {
     const lines = text.replace(/\r\n/g, "\n").split("\n").filter((l) => l.length);
@@ -594,7 +608,7 @@ export function WysiwygEditor({
       b.text.toLowerCase().includes(findQuery.toLowerCase()),
     );
     if (idx >= 0) {
-      onActiveBlockIdChange?.(blocks[idx].id);
+      setActiveBlockId(blocks[idx].id);
       blockRefs.current.get(blocks[idx].id)?.scrollIntoView({
         behavior: "smooth",
         block: "center",
@@ -664,7 +678,7 @@ export function WysiwygEditor({
     if (e.shiftKey && activeBlockId) {
       e.preventDefault();
       selectRange(activeBlockId, blockId);
-      onActiveBlockIdChange?.(blockId);
+      setActiveBlockId(blockId);
       return;
     }
     if (e.button !== 0) return;
@@ -711,6 +725,63 @@ export function WysiwygEditor({
       onInsert={insertShelfText}
     />
   );
+
+  blockApiRef.current = {
+    setRef: (id, el) => {
+      if (el) blockRefs.current.set(id, el);
+      else blockRefs.current.delete(id);
+    },
+    focus: (id, remainder) => {
+      if (remainder) splitRemainderRef.current.set(id, remainder);
+      else splitRemainderRef.current.delete(id);
+      setActiveBlockId(id);
+      if (typewriterRef.current) {
+        requestAnimationFrame(() => keepEyeLine(id));
+      }
+    },
+    input: (id, text, opts) => {
+      const remainder =
+        splitRemainderRef.current.get(id) ?? opts.remainder;
+      let nextText = mergedSplitText(text, remainder);
+      if (
+        opts.block.type === "character" &&
+        /\^\s*$/.test(opts.block.text) &&
+        !/\^\s*$/.test(nextText)
+      ) {
+        nextText = `${nextText.trimEnd()}^`;
+      }
+      const live = blocksRef.current;
+      const current = live.find((b) => b.id === id);
+      if (current && current.text === nextText) return;
+      blocksRef.current = live.map((b) =>
+        b.id === id ? { ...b, text: nextText } : b,
+      );
+      scheduleTypingFlush();
+      if (typewriterRef.current) {
+        requestAnimationFrame(() => keepEyeLine(id));
+      }
+    },
+    blur: (id, text, opts) => {
+      blockApiRef.current.input(id, text, opts);
+      flushTyping();
+      splitRemainderRef.current.delete(id);
+    },
+    keyDown: (e, index) => {
+      if (
+        e.key === "Enter" ||
+        e.key === "Tab" ||
+        ((e.metaKey || e.ctrlKey) &&
+          (e.key === "z" ||
+            e.key === "y" ||
+            (e.key >= "1" && e.key <= "6")))
+      ) {
+        flushTyping();
+      }
+      onBlockKeyDown(e, index);
+    },
+    mouseDown: (e, id) => onBlockMouseDown(e, id),
+    mouseEnter: (id) => onBlockMouseEnter(id),
+  };
 
   const rail = (
     <FeatureRail
@@ -869,6 +940,7 @@ export function WysiwygEditor({
                       <BlockEditor
                         key={block.id}
                         block={block}
+                        index={index}
                         displayText={
                           split?.displayText ??
                           (block.type === "character" && /\^\s*$/.test(block.text)
@@ -883,60 +955,7 @@ export function WysiwygEditor({
                             ? colorForCharacter(block.text, characterColors)
                             : undefined
                         }
-                        inputRef={(el) => {
-                          if (el) blockRefs.current.set(block.id, el);
-                          else blockRefs.current.delete(block.id);
-                        }}
-                        onFocus={() => {
-                          if (split?.remainder) {
-                            splitRemainderRef.current.set(block.id, split.remainder);
-                          } else {
-                            splitRemainderRef.current.delete(block.id);
-                          }
-                          onActiveBlockIdChange?.(block.id);
-                          if (typewriterRef.current) {
-                            requestAnimationFrame(() => keepEyeLine(block.id));
-                          }
-                        }}
-                        onMouseDown={(e) => onBlockMouseDown(e, block.id)}
-                        onMouseEnter={() => onBlockMouseEnter(block.id)}
-                        onInput={(text) => {
-                          const remainder =
-                            splitRemainderRef.current.get(block.id) ??
-                            split?.remainder;
-                          let nextText = mergedSplitText(text, remainder);
-                          if (
-                            block.type === "character" &&
-                            /\^\s*$/.test(block.text) &&
-                            !/\^\s*$/.test(nextText)
-                          ) {
-                            nextText = `${nextText.trimEnd()}^`;
-                          }
-                          blocksRef.current = blocksRef.current.map((b) =>
-                            b.id === block.id ? { ...b, text: nextText } : b,
-                          );
-                          scheduleTypingFlush();
-                          if (typewriterRef.current) {
-                            requestAnimationFrame(() => keepEyeLine(block.id));
-                          }
-                        }}
-                        onBlurFlush={() => {
-                          flushTyping();
-                          splitRemainderRef.current.delete(block.id);
-                        }}
-                        onKeyDown={(e) => {
-                          if (
-                            e.key === "Enter" ||
-                            e.key === "Tab" ||
-                            ((e.metaKey || e.ctrlKey) &&
-                              (e.key === "z" ||
-                                e.key === "y" ||
-                                (e.key >= "1" && e.key <= "6")))
-                          ) {
-                            flushTyping();
-                          }
-                          onBlockKeyDown(e, index);
-                        }}
+                        apiRef={blockApiRef}
                       />
                     );
 
@@ -993,7 +1012,7 @@ export function WysiwygEditor({
                         type="button"
                         className={`slate-continuation slate-block slate-block--${item.block.type}`}
                         onClick={() => {
-                          onActiveBlockIdChange?.(item.block.id);
+                          setActiveBlockId(item.block.id);
                           blockRefs.current.get(item.block.id)?.focus();
                           blockRefs.current
                             .get(item.block.id)
@@ -1052,32 +1071,22 @@ export function WysiwygEditor({
 
 const BlockEditor = memo(function BlockEditor({
   block,
+  index,
   displayText,
   remainder,
   active,
   selected,
   accentColor,
-  inputRef,
-  onFocus,
-  onInput,
-  onBlurFlush,
-  onKeyDown,
-  onMouseDown,
-  onMouseEnter,
+  apiRef,
 }: {
   block: Block;
+  index: number;
   displayText?: string;
   remainder?: string;
   active: boolean;
   selected: boolean;
   accentColor?: string;
-  inputRef: (el: HTMLDivElement | null) => void;
-  onFocus: () => void;
-  onInput: (text: string) => void;
-  onBlurFlush: () => void;
-  onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
-  onMouseDown: (e: ReactMouseEvent<HTMLDivElement>) => void;
-  onMouseEnter: () => void;
+  apiRef: MutableRefObject<BlockEditorApi>;
 }) {
   const shown = displayText ?? block.text;
   const className = [
@@ -1090,14 +1099,15 @@ const BlockEditor = memo(function BlockEditor({
     .join(" ");
 
   const refCb = (el: HTMLDivElement | null) => {
-    inputRef(el);
+    apiRef.current.setRef(block.id, el);
     // Never clobber the focused editable — that fights the caret mid-keystroke.
     if (el && document.activeElement !== el) {
       if (remainder) el.dataset.splitRemainder = remainder;
       else delete el.dataset.splitRemainder;
     }
-    if (el && document.activeElement !== el && el.innerText !== shown) {
-      el.innerText = shown;
+    if (el && document.activeElement !== el) {
+      const current = (el.innerText ?? "").replace(/\n/g, "").trimEnd();
+      if (current !== shown) el.innerText = shown;
     }
   };
 
@@ -1120,21 +1130,24 @@ const BlockEditor = memo(function BlockEditor({
       aria-label={block.type.replace("_", " ")}
       data-block-id={block.id}
       data-block-type={block.type}
-      onFocus={onFocus}
-      onMouseDown={onMouseDown}
-      onMouseEnter={onMouseEnter}
+      onFocus={() => apiRef.current.focus(block.id, remainder)}
+      onMouseDown={(e) => apiRef.current.mouseDown(e, block.id)}
+      onMouseEnter={() => apiRef.current.mouseEnter(block.id)}
       onInput={(e) =>
-        onInput(
+        apiRef.current.input(
+          block.id,
           (e.currentTarget as HTMLDivElement).innerText.replace(/\n/g, ""),
+          { remainder, block },
         )
       }
-      onKeyDown={onKeyDown}
-      onBlur={(e) => {
-        onInput(
+      onKeyDown={(e) => apiRef.current.keyDown(e, index)}
+      onBlur={(e) =>
+        apiRef.current.blur(
+          block.id,
           (e.currentTarget as HTMLDivElement).innerText.replace(/\n/g, ""),
-        );
-        onBlurFlush();
-      }}
+          { remainder, block },
+        )
+      }
     />
   );
 });
