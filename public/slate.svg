@@ -1,7 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="10" fill="#161412"/>
-  <rect x="10" y="14" width="44" height="36" rx="3" stroke="#C4A35A" stroke-width="2.5"/>
-  <path d="M10 24h44" stroke="#C4A35A" stroke-width="2"/>
-  <path d="M18 14l8-6h12l8 6" stroke="#C4A35A" stroke-width="2" stroke-linejoin="round"/>
-  <text x="32" y="44" text-anchor="middle" fill="#F7F2E8" font-family="Georgia, serif" font-size="14" font-weight="700">SL</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="196" fill="#161412"/>
+
+  <!-- Frame thick enough to hold a gold edge at 16–32 px -->
+  <rect x="160" y="152" width="704" height="720" rx="40" fill="#C4A35A"/>
+  <rect x="168" y="160" width="688" height="704" rx="34" fill="#B8934E"/>
+  <rect x="232" y="224" width="560" height="576" rx="12" fill="#1E1B18"/>
+
+  <!-- Four chalk lines, snapped so each stays a separate stroke at 32 px -->
+  <g fill="none" stroke="#F7F2E8" stroke-width="30" stroke-linecap="round">
+    <line x1="312" y1="352" x2="712" y2="352"/>
+    <line x1="312" y1="464" x2="640" y2="464"/>
+    <line x1="312" y1="576" x2="712" y2="576"/>
+    <line x1="312" y1="688" x2="500" y2="688"/>
+  </g>
 </svg>
