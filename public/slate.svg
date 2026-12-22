@@ -1,7 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="10" fill="#161412"/>
-  <rect x="10" y="14" width="44" height="36" rx="3" stroke="#C4A35A" stroke-width="2.5"/>
-  <path d="M10 24h44" stroke="#C4A35A" stroke-width="2"/>
-  <path d="M18 14l8-6h12l8 6" stroke="#C4A35A" stroke-width="2" stroke-linejoin="round"/>
-  <text x="32" y="44" text-anchor="middle" fill="#F7F2E8" font-family="Georgia, serif" font-size="14" font-weight="700">SL</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="196" fill="#161412"/>
+
+  <!-- Tragedy behind, lower left, downturned mouth -->
+  <g transform="translate(332 572) rotate(-13)">
+    <path fill="#C4A35A" fill-rule="evenodd" d="
+      M0,-258
+      C 148,-258 208,-182 216,-54
+      C 224,90 176,216 0,260
+      C -176,216 -224,90 -216,-54
+      C -208,-182 -148,-258 0,-258
+      Z
+      M-108,-62
+      C -108,-108 -62,-128 -20,-100
+      C -58,-74 -96,-42 -108,-62
+      Z
+      M108,-62
+      C 108,-108 62,-128 20,-100
+      C 58,-74 96,-42 108,-62
+      Z
+      M-120,70
+      Q 0,-22 120,70
+      Q 0,14 -120,70
+      Z"/>
+    <ellipse cx="-6" cy="-182" rx="58" ry="18" fill="#F7F2E8" opacity="0.52"/>
+  </g>
+
+  <!-- Comedy in front: grin, round left eye, wink on the right -->
+  <g transform="translate(656 454) rotate(8)">
+    <path fill="#161412" d="
+      M0,-292
+      C 170,-292 236,-202 244,-60
+      C 252,104 192,244 0,292
+      C -192,244 -252,104 -244,-60
+      C -236,-202 -170,-292 0,-292
+      Z"/>
+    <path fill="#C4A35A" fill-rule="evenodd" d="
+      M0,-254
+      C 150,-254 210,-178 218,-52
+      C 226,92 178,216 0,256
+      C -178,216 -226,92 -218,-52
+      C -210,-178 -150,-254 0,-254
+      Z
+      M-112,-78
+      a 42,34 0 1,0 84,0
+      a 42,34 0 1,0 -84,0
+      M 22,-68
+      C 38,-114 106,-114 122,-68
+      C 98,-94 46,-94 22,-68
+      Z
+      M-128,34
+      C -128,146 128,146 128,34
+      C 80,92 -80,92 -128,34
+      Z"/>
+    <ellipse cx="-10" cy="-180" rx="64" ry="20" fill="#F7F2E8" opacity="0.78"/>
+  </g>
 </svg>
