@@ -132,21 +132,17 @@ body {
 }
 
 /*
- * Dim “rest” chrome while typing — quieter rails/header/toolbars without
- * entering Focus mode. Hover restores full opacity immediately.
+ * Idle chrome dimming — top bar (Slate, title, word count) and feature rail
+ * only. Element toolbar and Pomodoro stay fully visible. Mouse move or click
+ * removes .slate-chrome-idle immediately. Not Focus mode.
  */
-html.slate-resting .slate-chrome {
+html.slate-chrome-idle .slate-chrome-dim {
   opacity: 0.38;
   transition: opacity 420ms ease;
 }
 
-html.slate-resting .slate-chrome:hover,
-html.slate-resting .slate-chrome:focus-within {
-  opacity: 1;
-}
-
-html:not(.slate-resting) .slate-chrome {
-  transition: opacity 320ms ease;
+html:not(.slate-chrome-idle) .slate-chrome-dim {
+  transition: opacity 180ms ease;
 }
 
 @keyframes goal-check-pulse {
